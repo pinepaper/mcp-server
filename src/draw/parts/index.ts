@@ -548,13 +548,174 @@ return (pts, base, o = {}) => {
   cx.restore();
 };`,
   },
+  {
+    name: 'studioLight', takes: '', makes: 'GLSL ES 3.0 studio lighting for 3D shaders: curved softbox reflection, coloured edge light, clearcoat, SDF soft shadows, contact AO, and filmic tone mapping', words: '3d glsl shader light lighting studio softbox pbr raymarch raymarching shadow ao occlusion clearcoat glaze glass metal steel chrome wood ceramic specular reflection rim fresnel filmic tone',
+    call: 'studioLight({key:[-.55,.85,.55], keyColor:[1,.98,.95], keySize:.42, rim:[.78,.28,-.58], rimColor:[.52,.34,1], rimPower:1.35, fill:1, sdf:"map"|"map.x"|false, soft}) -> GLSL ES 3.0 studioEnv(r,rough), studioShadow(p,rd,k), studioAO(p,n), studioShade(p,n,v,base,rough[,metal,coat[,sh,ao]]), studioTone(c)',
+    example: 'const fx=shader(studioLight({rimColor:[.6,.3,1]})+`float map(vec3 p){..} void mainImage(out vec4 c,in vec2 f){..vec3 col=studioShade(p,n,-rd,base,.35,0.,.9);c=vec4(studioTone(col),1.);}`)',
+    source: `const norm3 = (v, fb) => {
+  const a = Array.isArray(v) && v.length >= 3 ? v.slice(0, 3).map(Number) : fb;
+  const len = Math.hypot(a[0], a[1], a[2]);
+  if (!Number.isFinite(len) || len < 1e-6) return fb;
+  return [a[0] / len, a[1] / len, a[2] / len];
+};
+const vec3f = (v, fb) => {
+  const a = Array.isArray(v) && v.length >= 3 ? v.slice(0, 3).map((x) => (Number.isFinite(Number(x)) ? Number(x) : 0)) : fb;
+  return 'vec3(' + a.map((x) => x.toFixed(4)).join(',') + ')';
+};
+const numf = (v, fb, lo, hi) => {
+  const n = Number.isFinite(Number(v)) ? Number(v) : fb;
+  return clamp(n, lo, hi).toFixed(4);
+};
+return (o = {}) => {
+  if (o === null || typeof o !== 'object') throw new Error('studioLight takes an options object or no arguments');
+  const key = norm3(o.key, [-0.55, 0.85, 0.55]);
+  const rim = norm3(o.rim, [0.78, 0.28, -0.58]);
+  const keyCol = vec3f(o.keyColor, [1.0, 0.98, 0.95]);
+  const rimCol = vec3f(o.rimColor, [0.52, 0.34, 1.0]);
+  const keySize = numf(o.keySize, 0.42, 0.15, 0.95);
+  const rimPwr = numf(o.rimPower, 1.35, 0.0, 4.0);
+  const fill = numf(o.fill, 1.0, 0.0, 2.0);
+  const soft = o.soft !== undefined ? !!o.soft : (typeof OffscreenCanvas === 'function' && typeof three === 'function' && !!three() && typeof graphics === 'object' && !!graphics.soft);
+  const sdf = o.sdf === undefined ? 'map' : o.sdf;
+  let sdfHead = '';
+  let sdfAuto = '';
+  if (sdf !== false) {
+    const s = String(sdf);
+    const m = /^([A-Za-z_]\\w*)(\\.[xyzw])?$/.exec(s);
+    if (!m) throw new Error('studioLight: sdf must be "map", "map.x", or false, not ' + s);
+    const fn = m[1], sw = m[2] || '';
+    sdfHead = (sw ? 'vec2 ' + fn + '(vec3 p);\\nfloat _studioDist(vec3 p){return ' + fn + '(p)' + sw + ';}\\n'
+      : 'float ' + fn + '(vec3 p);\\nfloat _studioDist(vec3 p){return ' + fn + '(p);}\\n')
+      + 'float studioShadow(vec3 p,vec3 rd,float k){\\n'
+      + '  float res=1.0,t=0.05;\\n'
+      + '  for(int i=0;i<STUDIO_SH_STEPS;i++){\\n'
+      + '    float h=_studioDist(p+rd*t);\\n'
+      + '    if(h<0.0005){res=0.0;break;}\\n'
+      + '    res=min(res,k*max(h,0.0)/t);\\n'
+      + '    t+=clamp(h*0.75,0.025,0.40);\\n'
+      + '    if(t>4.5)break;\\n'
+      + '  }\\n'
+      + '  return smoothstep(0.0,1.0,clamp(res,0.0,1.0));\\n'
+      + '}\\n'
+      + 'float studioAO(vec3 p,vec3 n){\\n'
+      + '  float occ=0.0,sca=1.0;\\n'
+      + '  for(int i=0;i<STUDIO_AO_STEPS;i++){\\n'
+      + '    float h=0.025+0.115*float(i);\\n'
+      + '    float d=_studioDist(p+n*h);\\n'
+      + '    occ+=(h-d)*sca;sca*=0.68;\\n'
+      + '  }\\n'
+      + '  return clamp(1.0-2.6*occ,0.04,1.0);\\n'
+      + '}\\n';
+    sdfAuto = 'vec3 studioShade(vec3 p,vec3 n,vec3 v,vec3 base,float rough,float metal,float coat){\\n'
+      + '  float sh=dot(n,STUDIO_KEY)>0.001?studioShadow(p+n*0.035,STUDIO_KEY,8.0):0.0;\\n'
+      + '  float ao=studioAO(p,n);\\n'
+      + '  return studioShade(p,n,v,base,rough,metal,coat,sh,ao);\\n'
+      + '}\\n'
+      + 'vec3 studioShade(vec3 p,vec3 n,vec3 v,vec3 base,float rough){\\n'
+      + '  return studioShade(p,n,v,base,rough,0.0,0.0);\\n'
+      + '}\\n';
+  }
+  return (soft ? '#define STUDIO_SIMPLE 1\\n#define STUDIO_SH_STEPS 10\\n#define STUDIO_AO_STEPS 3\\n'
+               : '#define STUDIO_SH_STEPS 24\\n#define STUDIO_AO_STEPS 5\\n')
+    + 'const vec3 STUDIO_KEY=' + vec3f(key, [-0.55, 0.85, 0.55]) + ';\\n'
+    + 'const vec3 STUDIO_KEY_COL=' + keyCol + ';\\n'
+    + 'const float STUDIO_KEY_SIZE=' + keySize + ';\\n'
+    + 'const vec3 STUDIO_RIM=' + vec3f(rim, [0.78, 0.28, -0.58]) + ';\\n'
+    + 'const vec3 STUDIO_RIM_COL=' + rimCol + ';\\n'
+    + 'const float STUDIO_RIM_PWR=' + rimPwr + ';\\n'
+    + 'const float STUDIO_FILL=' + fill + ';\\n'
+    + 'float _stGGX(float nh,float r){float a=r*r,a2=a*a,d=nh*nh*(a2-1.0)+1.0;return a2/max(3.14159265*d*d,1e-5);}\\n'
+    + 'float _stG1(float nv,float r){float k=(r+1.0);k=k*k*0.125;return nv/max(nv*(1.0-k)+k,1e-5);}\\n'
+    + 'vec3 _stF(float ct,vec3 f0,float r){return f0+(max(vec3(1.0-r),f0)-f0)*pow(clamp(1.0-ct,0.0,1.0),5.0);}\\n'
+    + 'vec3 studioEnv(vec3 r,float rough){\\n'
+    + '  float rr=clamp(rough,0.03,1.0);\\n'
+    + '  float soft=0.085+rr*rr*0.64;\\n'
+    + '  vec3 env=mix(vec3(0.010,0.012,0.020),vec3(0.048,0.054,0.075),smoothstep(-0.25,0.85,r.y))*STUDIO_FILL;\\n'
+    + '  // Curved rectangular overhead key softbox\\n'
+    + '  vec3 ku=normalize(cross(abs(STUDIO_KEY.y)>0.92?vec3(0.0,0.0,1.0):vec3(0.0,1.0,0.0),STUDIO_KEY));\\n'
+    + '  vec3 kv=cross(STUDIO_KEY,ku);\\n'
+    + '  float kz=dot(r,STUDIO_KEY);\\n'
+    + '  if(kz>-0.15){\\n'
+    + '    vec2 kp=vec2(dot(r,ku),dot(r,kv))/max(kz+0.42,0.18);\\n'
+    + '    vec2 kb=abs(kp)-vec2(STUDIO_KEY_SIZE*1.42,STUDIO_KEY_SIZE*0.74);\\n'
+    + '    float kd=length(max(kb,0.0))+min(max(kb.x,kb.y),0.0)-0.12;\\n'
+    + '    float card=1.0-smoothstep(-soft*1.3,soft*1.45,kd);\\n'
+    + '    float fade=smoothstep(-0.12,0.38,kz);\\n'
+    + '    env+=STUDIO_KEY_COL*(2.75/(1.0+rr*rr*5.5))*card*fade;\\n'
+    + '  }\\n'
+    + '  // Vertical coloured far-edge strip light\\n'
+    + '  vec3 ru=normalize(cross(abs(STUDIO_RIM.y)>0.92?vec3(0.0,0.0,1.0):vec3(0.0,1.0,0.0),STUDIO_RIM));\\n'
+    + '  vec3 rv=cross(STUDIO_RIM,ru);\\n'
+    + '  float rz=dot(r,STUDIO_RIM);\\n'
+    + '  if(rz>-0.15){\\n'
+    + '    vec2 rp=vec2(dot(r,ru),dot(r,rv))/max(rz+0.38,0.20);\\n'
+    + '    vec2 rb=abs(rp)-vec2(0.18,0.82);\\n'
+    + '    float rd=length(max(rb,0.0))+min(max(rb.x,rb.y),0.0)-0.08;\\n'
+    + '    float strip=1.0-smoothstep(-soft*1.3,soft*1.6,rd);\\n'
+    + '    env+=STUDIO_RIM_COL*(STUDIO_RIM_PWR*2.10/(1.0+rr*rr*4.0))*strip*smoothstep(-0.10,0.32,rz);\\n'
+    + '  }\\n'
+    + '  // Subtle cool-neutral horizon band so metals show crisp dark-to-bright separation\\n'
+    + '  float band=exp(-pow((r.y+0.04)*9.0,2.0));\\n'
+    + '  env+=vec3(0.24,0.27,0.33)*band*(0.45+0.55*(1.0-rr))*STUDIO_FILL;\\n'
+    + '  float under=smoothstep(0.02,-0.55,r.y);\\n'
+    + '  env=mix(env,env*0.28+STUDIO_RIM_COL*0.03*STUDIO_FILL,under);\\n'
+    + '  return env;\\n'
+    + '}\\n'
+    + sdfHead
+    + 'vec3 studioShade(vec3 p,vec3 n,vec3 v,vec3 base,float rough,float metal,float coat,float sh,float ao){\\n'
+    + '  float r=clamp(rough,0.04,1.0),m=clamp(metal,0.0,1.0),ct=clamp(coat,0.0,1.0);\\n'
+    + '  float nv=max(dot(n,v),0.001);\\n'
+    + '  vec3 f0=mix(vec3(0.04),base,m);\\n'
+    + '  vec3 F=_stF(nv,f0,r);\\n'
+    + '  vec3 kd=(1.0-F)*(1.0-m);\\n'
+    + '  // Key direct (every sh-weighted term vanishes smoothly at ndl <= 0)\\n'
+    + '  float ndl=dot(n,STUDIO_KEY);\\n'
+    + '  float nlk=max(ndl,0.0),nlkSafe=max(ndl,0.001);\\n'
+    + '  float diffK=nlk*sh+clamp((ndl+0.14)/1.14,0.0,1.0)*0.14*ao;\\n'
+    + '  vec3 hk=normalize(STUDIO_KEY+v);\\n'
+    + '  float nhk=max(dot(n,hk),0.0);\\n'
+    + '  float specK=_stGGX(nhk,r)*_stG1(nv,r)*_stG1(nlkSafe,r)/(4.0*nv*nlkSafe+0.001);\\n'
+    + '  vec3 col=(kd*base/3.14159265*diffK*2.45+F*specK*nlk*sh*1.55)*STUDIO_KEY_COL;\\n'
+    + '  // Coloured rim direct + grazing Fresnel edge glow (kept off flat matte floors)\\n'
+    + '  float ndr=max(dot(n,STUDIO_RIM),0.0);\\n'
+    + '  vec3 hr=normalize(STUDIO_RIM+v);\\n'
+    + '  float rimF=pow(clamp(1.0-nv,0.0,1.0),3.0);\\n'
+    + '  float rimDir=smoothstep(-0.15,0.72,dot(n,STUDIO_RIM))*smoothstep(-0.10,0.65,dot(-v,STUDIO_RIM));\\n'
+    + '  float rimGloss=max(1.0-r*0.78,ct*0.92);\\n'
+    + '  float specR=_stGGX(max(dot(n,hr),0.0),max(r*0.85,0.08))*0.55;\\n'
+    + '  col+=(kd*base*0.32*ndr*mix(0.25,1.0,ao)+mix(f0,STUDIO_RIM_COL,0.65)*(rimF*0.85*rimDir*rimGloss+specR*ndr*0.42*rimGloss))*STUDIO_RIM_COL*STUDIO_RIM_PWR;\\n'
+    + '  // Dark studio ambient + contact occlusion\\n'
+    + '  vec3 amb=mix(vec3(0.025,0.028,0.042),vec3(0.085,0.095,0.125),n.y*0.5+0.5)*STUDIO_FILL;\\n'
+    + '  col+=kd*base*amb*(0.22+0.78*ao);\\n'
+    + '  // Environment reflections modulated by contact AO (C0-continuous across terminator)\\n'
+    + '  vec3 R=reflect(-v,n);\\n'
+    + '  float specOcc=mix(0.20,1.0,ao);\\n'
+    + '  col+=F*studioEnv(R,r)*specOcc*(m>0.5?1.15:0.78);\\n'
+    + '  // Optional glossy clearcoat layer (glaze, glass, lacquer)\\n'
+    + '  if(ct>0.001){\\n'
+    + '    float cr=0.068;\\n'
+    + '    float fc=mix(0.045,1.0,pow(clamp(1.0-nv,0.0,1.0),5.0))*ct;\\n'
+    + '    float sc=_stGGX(nhk,cr)*_stG1(nv,cr)*_stG1(nlkSafe,cr)/(4.0*nv*nlkSafe+0.001);\\n'
+    + '    col*=(1.0-fc*0.55);\\n'
+    + '    col+=(studioEnv(R,cr)*mix(0.28,1.0,ao)*1.05+STUDIO_KEY_COL*sc*nlk*sh*0.95)*fc;\\n'
+    + '  }\\n'
+    + '  return col;\\n'
+    + '}\\n'
+    + sdfAuto
+    + 'vec3 studioTone(vec3 c){\\n'
+    + '  c=max(c,vec3(0.0));\\n'
+    + '  c=(c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14);\\n'
+    + '  return pow(clamp(c,0.0,1.0),vec3(1.0/2.2));\\n'
+    + '}\\n';
+};`,
+  },
 ];
 
 /** What the functions above share: random numbers from a seed, and the soft curve of kit.ts measured along its length. */
 const SHARED = String.raw`
 const chance = (seed) => { let s = (Math.imul(Math.round(seed === undefined ? 1 : Number(seed) || 0) + 1, 0x9e3779b1)) | 0; return () => { s = (s + 0x6d2b79f5) | 0; let z = Math.imul(s ^ (s >>> 15), 1 | s); z = (z + Math.imul(z ^ (z >>> 7), 61 | z)) ^ z; return ((z ^ (z >>> 14)) >>> 0) / 4294967296; }; };
 const checked = (name, call, takes, fn) => {
-  const wants = takes.split(' ').map((q) => q.split(':')), num = (v) => typeof v === 'number' && Number.isFinite(v);
+  const wants = takes ? takes.split(' ').map((q) => q.split(':')) : [], num = (v) => typeof v === 'number' && Number.isFinite(v);
   const is = { n: [num, 'a number'], t: [(v) => typeof v === 'string' || num(v), 'text'], l: [Array.isArray, 'a list'], p: [(v) => Array.isArray(v) && v.length > 1 && v.every((q) => Array.isArray(q) && num(q[0]) && num(q[1])), 'a list of two or more [x,y]'] };
   return (...given) => {
     wants.forEach(([what, kind], i) => { if (!is[kind][0](given[i])) { let had; try { had = typeof given[i] === 'number' ? String(given[i]) : JSON.stringify(given[i]); } catch (e) { had = typeof given[i]; } throw new Error(name + ': ' + what + ' must be ' + is[kind][1] + ', not ' + String(had || (given[i] === undefined ? 'left out' : typeof given[i])).slice(0, 60) + '. Call it as ' + call); } });
