@@ -38,16 +38,37 @@ const rectBox = (c, x, y, w, h) => {
   const box = [RealMath.min(...X), RealMath.min(...Y), RealMath.max(...X), RealMath.max(...Y)];
   return box.every(Number.isFinite) ? box : null;
 };
+const quadBox = (c, x, y, w, h) => {
+  const T = c.getTransform(), k = canvas.width / frame.width;
+  const O = [(T.a * x + T.c * y + T.e) / k, (T.b * x + T.d * y + T.f) / k];
+  const U = [T.a * w / k, T.b * w / k], V = [T.c * h / k, T.d * h / k];
+  const det = U[0] * V[1] - U[1] * V[0];
+  if (!Number.isFinite(det) || RealMath.abs(det) < 1) return null;
+  const pts = [O, [O[0] + U[0], O[1] + U[1]], [O[0] + U[0] + V[0], O[1] + U[1] + V[1]], [O[0] + V[0], O[1] + V[1]]];
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const box = [RealMath.min(...xs), RealMath.min(...ys), RealMath.max(...xs), RealMath.max(...ys)];
+  return box.every(Number.isFinite) ? { box, quad: [O[0], O[1], U[0], U[1], V[0], V[1], det] } : null;
+};
+const inQuad = (q, x, y) => {
+  const dx = x - q[0], dy = y - q[1];
+  const u = (dx * q[5] - dy * q[4]) / q[6], v = (q[2] * dy - q[3] * dx) / q[6];
+  return u > 0 && u < 1 && v > 0 && v < 1;
+};
 const noteBox = (c, x, y, w, h) => {
   const color = rgbOf(c.fillStyle), alpha = (color ? color[3] : 1) * c.globalAlpha;
   if (alpha < .5) return;
-  let box = rectBox(c, x, y, w, h);
-  if (!box) return;
+  let box = rectBox(c, x, y, w, h), quad = null;
+  const aligned = !!box;
+  if (!box) {
+    const r = quadBox(c, x, y, w, h);
+    if (!r) return;
+    box = r.box; quad = r.quad;
+  }
   if (Array.isArray(words.clip)) {
     box = cross(box, words.clip);
     if (areaOf(box) < 1) return;
   }
-  if (words.boxes.length < 2000) words.boxes.push({ box, n: words.n++, opaque: words.clip !== 'complex' && color !== null && alpha >= .98 });
+  if (words.boxes.length < 2000) words.boxes.push({ box, quad, aligned, n: words.n++, opaque: aligned && words.clip !== 'complex' && color !== null && alpha >= .98 });
 };
 const hearBoxes = (c) => {
   const on = (name, then) => { const was = c[name]; if (typeof was !== 'function') return; c[name] = function (...a) { if (words.on) { try { then(a); } catch (e) { /* a note is never worth a frame */ } } return was.apply(c, a); }; };
@@ -176,9 +197,9 @@ const inkShared = (p, q) => {
 // The box a line of words stands on: the last one painted under its middle, if it is made for a line of this size and holds most of it.
 const boxUnder = (w, boxes) => {
   const x = (w.box[0] + w.box[2]) / 2, y = (w.box[1] + w.box[3]) / 2;
-  const b = boxes.filter((q) => q.n < w.n && q.box[0] < x && q.box[2] > x && q.box[1] < y && q.box[3] > y).pop();
-  // Words past the page itself are named as such.
-  if (!b || (b.box[2] - b.box[0] >= frame.width - 1 && b.box[3] - b.box[1] >= frame.height - 1)) return null;
+  const b = boxes.filter((q) => q.n < w.n && q.box[0] < x && q.box[2] > x && q.box[1] < y && q.box[3] > y && (q.aligned || inQuad(q.quad, x, y))).pop();
+  // Words past the page itself are named as such; a rotated panel stops fallthrough to background tiles without checking width against its axis-aligned bounds.
+  if (!b || !b.aligned || (b.box[2] - b.box[0] >= frame.width - 1 && b.box[3] - b.box[1] >= frame.height - 1)) return null;
   const high = b.box[3] - b.box[1], wide = b.box[2] - b.box[0], tall = w.box[3] - w.box[1];
   return high >= tall && high <= 3.2 * w.size && wide >= .5 * (w.box[2] - w.box[0]) ? b.box : null;
 };
@@ -226,7 +247,7 @@ const noteFrame = (t, bitmap) => {
       // Marks on a scale are meant to stay in the background. Words are judged by how they look most of their time, not while they fade.
       if (effCR !== null && !(isNumber(a.s) && a.size < .035 * RealMath.min(frame.width, frame.height))) {
         const low = effCR < minCR;
-        if (low) find('faint', a, null, effCR, () => true, { size: a.size, minCR, clear: 0 });
+        if (low) find('faint', a, null, effCR, () => (a.color ? share(bitmap, a.box, a.color) > .06 : true), { size: a.size, minCR, clear: 0 });
         const f = words.found.get('faint|' + a.s + '|');
         if (!low) { const n = (words.clear.get(a.s) || 0) + 1; if (n > 1 || words.clear.size < 400) words.clear.set(a.s, n); }
         if (f) f.clear = words.clear.get(a.s) || 0;

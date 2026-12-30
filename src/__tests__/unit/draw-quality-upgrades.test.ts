@@ -263,6 +263,63 @@ describe('3D edge smoothing, studio surface helper, and category guides', () => 
     expect(occluded(word, [{ box: [0, 0, 400, 400], n: 2, opaque: true }])).toBe(false);
   });
 
+  it('stops boxUnder at rotated panels via exact parallelogram hit testing and guards faint warnings by visible text color', () => {
+    const makeCtx = (transform: { a: number; b: number; c: number; d: number; e: number; f: number }, fillStyle = '#fff5dd') => ({
+      fillStyle,
+      globalAlpha: 1,
+      getTransform: () => transform,
+    });
+    const rotTransform = (cx: number, cy: number, rad: number) => {
+      const cos = Math.cos(rad), sin = Math.sin(rad);
+      return { a: cos, b: sin, c: -sin, d: cos, e: cx, f: cy };
+    };
+    type BoxEntry = { box: number[]; quad: number[] | null; aligned: boolean; n: number; opaque: boolean };
+    const api = new Function(
+      'RealMath',
+      'canvas',
+      'frame',
+      `${WORDS_SOURCE}\nreturn { words, noteBox, boxUnder };`,
+    )(Math, { width: 1080, height: 1920 }, { width: 1080, height: 1920 }) as {
+      words: { on: unknown[]; boxes: BoxEntry[]; clip: unknown; n: number };
+      noteBox: (c: ReturnType<typeof makeCtx>, x: number, y: number, w: number, h: number) => void;
+      boxUnder: (w: { box: number[]; n: number; size: number }, boxes: BoxEntry[]) => number[] | null;
+    };
+
+    // Axis-aligned small background tile behind a slightly rotated larger panel (0.018 rad):
+    // text drawn on the rotated panel must stop at the rotated panel and return null (not fall through to the tile).
+    api.words.on = [];
+    api.noteBox(makeCtx({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }, '#2e6f52'), 430, 560, 146, 70);
+    api.noteBox(makeCtx(rotTransform(500, 600, 0.018), '#fff5dd'), -212, -354, 424, 708);
+    expect(api.words.boxes).toHaveLength(2);
+    expect(api.words.boxes[0]?.aligned).toBe(true);
+    expect(api.words.boxes[0]?.opaque).toBe(true);
+    expect(api.words.boxes[1]?.aligned).toBe(false);
+    expect(api.words.boxes[1]?.opaque).toBe(false);
+    expect(api.words.boxes[1]?.quad).not.toBeNull();
+    const textOnRotatedPanel = { box: [390, 580, 610, 620], n: api.words.n++, size: 36 };
+    expect(api.boxUnder(textOnRotatedPanel, api.words.boxes)).toBeNull();
+
+    // A rotated thin diagonal strip whose axis-aligned bounding box encloses the text midpoint,
+    // but whose actual parallelogram misses it, must NOT block boxUnder from finding the axis-aligned button beneath.
+    api.words.boxes = [];
+    api.words.n = 0;
+    api.noteBox(makeCtx({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }, '#112233'), 400, 560, 200, 80);
+    // Thin rotated strip centered at (540, 540), angled 45 deg, length 260, thickness 12:
+    // its AABB spans roughly [443..637, 443..637] which includes (500, 600), while the strip itself misses (500, 600).
+    api.noteBox(makeCtx(rotTransform(540, 540, Math.PI / 4), '#ffaa00'), -130, -6, 260, 12);
+    const textOnButton = { box: [380, 585, 620, 615], n: api.words.n++, size: 30 };
+    expect(api.boxUnder(textOnButton, api.words.boxes)).toEqual([400, 560, 600, 640]);
+
+    // Normal axis-aligned button still returns its bounds for overflowing text.
+    api.words.boxes = [];
+    api.words.n = 0;
+    api.noteBox(makeCtx({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }, '#112233'), 400, 560, 200, 80);
+    expect(api.boxUnder({ box: [360, 585, 640, 615], n: api.words.n++, size: 30 }, api.words.boxes)).toEqual([400, 560, 600, 640]);
+
+    // Faint warning must require the word's own color to be present in the finished frame, matching off and past.
+    expect(WORDS_SOURCE).toContain("find('faint', a, null, effCR, () => (a.color ? share(bitmap, a.box, a.color) > .06 : true)");
+  });
+
   it('notes the words of a blurred frame once, on the copy at its own moment, before a later copy is drawn', () => {
     const body = WORKER_SOURCE.slice(WORKER_SOURCE.indexOf('function blurred('), WORKER_SOURCE.indexOf('function one('));
     expect(body).toContain('k === noted && !words.seenAt.has(slot)');
