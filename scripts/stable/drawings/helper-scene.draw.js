@@ -9,5 +9,5 @@ function draw(ctx, t, { width }) {
     box(-70, -200, 140, 200, 50, '#f97316'); at(0, -200, a.headTilt, 1, () => { disc(0, -40, 60, '#fed7aa'); for (const x of [-22, 22]) oval(x + a.look * 10, -46, 8, 10 * (1 - a.blink) + 1, '#111'); });
     line([[70, -150], [120, -150 - 60 * a.wave - 20 * a.armSwing]], 22, '#f97316'); line([[-70, -150], [-120, -90 + 30 * a.trail]], 22, '#f97316');
   });
-  for (const [X, Y, r, n, turn] of flakes.filter((f) => f[3] >= .6)) at(X, Y, turn, 1, () => box(-r, -r / 2, r * 2, r, 2, '#fff'));
+  for (const [X, Y, r, , turn] of flakes.filter((f) => f[3] >= .6)) at(X, Y, turn, 1, () => box(-r, -r / 2, r * 2, r, 2, '#fff'));
 }

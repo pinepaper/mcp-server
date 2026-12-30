@@ -468,7 +468,7 @@
 "helper-camera-finish.draw.js": {"is":"2c52928dda8f","paints":"45e53f6b25ee7b9cd1d536d5"},
 "helper-everyday.draw.js": {"is":"209396111163","paints":"8ed1eabb5bafe64290e905e3"},
 "helper-maze.draw.js": {"is":"29f4de8bb722","paints":"814b2bbd09607a4e0af03c6e"},
-"helper-scene.draw.js": {"is":"536c0aa9555f","paints":"0b44744e405f3fc9712f38f4"},
+"helper-scene.draw.js": {"is":"f856e427419a","paints":"0b44744e405f3fc9712f38f4"},
 "helper-shade-callout.draw.js": {"is":"3449a2e5e785","paints":"83b947c339daec20bd819b30"},
 "helper-text-on.draw.js": {"is":"4b8c021bacdb","paints":"b08311ad90ce0336ba12a886"},
 "helper-title-block.draw.js": {"is":"b295926afcc9","paints":"9143fd2c6af84bcc33ae0e78"},
