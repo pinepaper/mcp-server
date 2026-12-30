@@ -3,16 +3,15 @@
  *
  * `contractOf` starts a checkout's server over stdin/stdout and keeps what a client or a kept drawing depends on: the tools of each
  * toolkit, every argument with its type and limits, prompts, resources, refusals, the drawing helpers and fonts, settings and commands.
- * `changesBetween` says what is different and how big a version step each difference asks for:
+ * `changesBetween` says what is different, and which of four kinds each difference is:
  *
- *   breaking  a call, drawing or setting that worked may not        -> a new major version
- *   picture   a drawing somebody kept is painted or filmed          -> a new minor version, with the old and new picture shown
- *             differently, though nothing in it changed
- *   guidance  what the assistant is told, so films may come out     -> a new minor version
- *             different though every old call still works
- *   added     something new that nothing old depends on             -> a new minor version
+ *   breaking  a call, drawing or setting that worked may not
+ *   picture   a drawing somebody kept is painted or filmed differently, though nothing in it changed
+ *   guidance  the words an assistant works by are not the same, so films may come out different though every old call still works
+ *   added     something new that nothing old depends on
  *
- * A patch version may have none of the four.
+ * Breaking and picture need a new major version. Guidance is locked: it stays as the stable version has it, word for word, until other
+ * words have been compared with it in films and were better (`provenBetter`). Naming a new tool, argument or helper in a list is no change.
  */
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -29,6 +28,7 @@ export interface Contract {
   tools: Record<string, { input: Json; output: Json; hints: Json }>;
   prompts: string[]; resources: string[]; refusals: Record<string, Json>;
   drawing: Record<string, Json>; settings: string[]; commands: string[];
+  /** Every text an assistant works by: instructions, what tools, arguments and helpers say, prompts and guides. */
   guidance: Record<string, string>;
 }
 
@@ -45,6 +45,15 @@ export function bare(s: Json | undefined, names = false): Json {
   if (Array.isArray(s)) return s.map((x) => bare(x));
   if (!isObj(s)) return s ?? null;
   return Object.fromEntries(Object.keys(s).filter((k) => names || !(k === 'description' && typeof s[k] === 'string')).sort().map((k) => [k, bare(s[k], k === 'properties' && !names)]));
+}
+/** What each argument says about itself, by its place in the schema. */
+function saidOf(s: Json | undefined, at: string, out: Record<string, string>, names = false): Record<string, string> {
+  if (Array.isArray(s)) s.forEach((x, i) => saidOf(x, `${at}.${i}`, out));
+  else if (isObj(s)) for (const [k, v] of Object.entries(s)) {
+    if (!names && k === 'description' && typeof v === 'string') out[at] = v;
+    else saidOf(v, names ? `${at}.${k}` : k === 'properties' ? at : `${at}${isObj(v) || Array.isArray(v) ? `/${k}` : ''}`, out, k === 'properties' && !names);
+  }
+  return out;
 }
 /** The shape of a reply: its fields and their types, not what they say. */
 function shape(v: unknown): Json {
@@ -99,26 +108,29 @@ async function session(root: string, env: Record<string, string>, asks: Array<{ 
 
 export async function contractOf(root: string): Promise<Contract> {
   // Where a checkout stands is written into some instructions, and is no part of them.
-  const words = (v: unknown): string => digest([realpathSync(root), root].reduce((s, p) => s.replaceAll(p, '<here>'), String(v ?? '')));
+  const words = (v: unknown): string => [realpathSync(root), root].reduce((s, p) => s.replaceAll(p, '<here>'), String(v ?? ''));
   const load = async (p: string): Promise<Record<string, any>> => (existsSync(join(root, p)) ? await import(join(root, p)) as Record<string, any> : {});
   const [kits, kit, parts, fonts, limits, env, cli] = await Promise.all(['src/tools/toolkits.ts', 'src/draw/kit.ts', 'src/draw/parts/index.ts', 'src/draw/fonts.ts', 'src/draw/limits.ts', 'src/utils/env.ts', 'src/cli/index.ts'].map(load)) as Array<Record<string, any>>;
   const names: string[] = kits!.TOOLKIT_PROFILES_LIST ?? ['core', 'full'];
+  const helpers = ((parts!.PARTS ?? []) as Array<{ name: string }>).map((p) => p.name).sort();
   const list = [{ method: 'tools/list' }];
   const [first, ...others] = await Promise.all([
     session(root, {}, [...list, { method: 'prompts/list' }, { method: 'resources/list' }]),
-    session(root, { PINEPAPER_TOOLKIT: 'full', PINEPAPER_SHOW_CLOUD_TOOLS: '1' }, [...list, ...Object.values(CALLS).map((params) => ({ method: 'tools/call', params: params as unknown as Obj }))]),
+    session(root, { PINEPAPER_TOOLKIT: 'full', PINEPAPER_SHOW_CLOUD_TOOLS: '1' }, [...list, ...Object.values(CALLS).map((params) => ({ method: 'tools/call', params: params as unknown as Obj })), ...helpers.map((find) => ({ method: 'tools/call', params: { name: 'pinepaper_draw', arguments: { find } } as Obj }))]),
     ...names.map((t) => session(root, { PINEPAPER_TOOLKIT: t }, list)),
   ]);
   const [full, ...each] = others as Obj[][];
   const result = (f: Obj | undefined): Obj => (isObj(f?.result) ? f!.result as Obj : {});
   const tools = (f: Obj | undefined): Obj[] => ((result(f).tools ?? []) as Obj[]);
+  const promptNames = ((result(first![2]).prompts ?? []) as Obj[]).map((p) => String(p.name)).sort(), guides = ((result(first![3]).resources ?? []) as Obj[]).map((p) => String(p.uri)).filter((u) => u.startsWith('skill://')).sort();
+  const texts = await session(root, {}, [...promptNames.map((name) => ({ method: 'prompts/get', params: { name } as Obj })), ...guides.map((uri) => ({ method: 'resources/read', params: { uri } as Obj }))]);
   // The toolkit a session starts on describes its tools in its own words, and some with arguments of their own.
   const all = [...tools(full![1]), ...tools(first![1]).map((t): Obj => ({ ...t, name: `${String(t.name)}${START}` }))];
   const c: Contract = {
     version: (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version: string }).version,
     toolkits: { '(where a session starts)': tools(first![1]).map((t) => String(t.name)).sort(), ...Object.fromEntries(names.map((n, i) => [n, tools(each[i]![1]).map((t) => String(t.name)).sort()])) },
     tools: Object.fromEntries(all.map((t) => [String(t.name), { input: bare(t.inputSchema), output: bare(t.outputSchema), hints: bare(t.annotations) }] as const).sort(([a], [b]) => (a < b ? -1 : 1))),
-    prompts: ((result(first![2]).prompts ?? []) as Obj[]).map((p) => String(p.name)).sort(),
+    prompts: promptNames,
     resources: ((result(first![3]).resources ?? []) as Obj[]).map((p) => String(p.uri)).sort(),
     refusals: Object.fromEntries(Object.keys(CALLS).map((k, i): [string, Json] => {
       const f = full![i + 2]!, r = result(f), said = ((r.content ?? []) as Obj[])[0]?.text;
@@ -137,7 +149,10 @@ export async function contractOf(root: string): Promise<Contract> {
     guidance: {
       ...Object.fromEntries([['(where a session starts)', first!], ...names.map((n, i) => [n, each[i]!] as const)].map(([n, s]) => [`instructions, ${String(n)}`, words(result((s as Obj[])[0]).instructions)])),
       ...Object.fromEntries(all.map((t) => [`description, ${String(t.name)}`, words(t.description)])),
-      'how to draw': words(((result(full![2 + Object.keys(CALLS).indexOf('find a drawing helper')]).content ?? []) as Obj[])[0]?.text),
+...Object.assign({}, ...all.map((t) => saidOf(t.inputSchema, `argument, ${String(t.name)}`, {}))),
+      ...Object.fromEntries(helpers.map((h, i) => [`helper, ${h}`, words(((result(full![2 + Object.keys(CALLS).length + i]).content ?? []) as Obj[])[0]?.text)])),
+      ...Object.fromEntries(promptNames.map((n, i) => [`prompt, ${n}`, words(((result(texts[i + 1]).messages ?? []) as Obj[]).map((m) => (isObj(m.content) ? m.content.text : '')).join('\n') || JSON.stringify(isObj(texts[i + 1]!.error) ? 'asks for arguments' : ''))])),
+      ...Object.fromEntries(guides.map((u, i) => [`guide, ${u}`, words(((result(texts[promptNames.length + i + 1]).contents ?? []) as Obj[])[0]?.text)])),
     },
   };
   return JSON.parse(JSON.stringify(c)) as Contract;
@@ -223,8 +238,8 @@ export function changesBetween(a: Contract, b: Contract): Change[] {
   }
   listChanges(Object.keys(a.toolkits), Object.keys(b.toolkits), 'toolkits', out);
   for (const [n, l] of Object.entries(a.toolkits)) if (b.toolkits[n]) listChanges(l, b.toolkits[n]!, `toolkit ${n}`, out);
-  listChanges(a.prompts, b.prompts, 'prompts', out);
-  listChanges(a.resources, b.resources, 'resources', out);
+  listChanges(a.prompts, b.prompts.filter((p) => a.prompts.includes(p)), 'prompts', out);
+  listChanges(a.resources, b.resources.filter((u) => a.resources.includes(u) || !u.startsWith('skill://')), 'resources', out);
   replyChanges(a.refusals, b.refusals, 'answers', out);
   listChanges(a.settings, b.settings, 'settings', out);
   listChanges(a.commands, b.commands, 'commands', out);
@@ -239,20 +254,45 @@ export function changesBetween(a: Contract, b: Contract): Change[] {
       }
     } else if (JSON.stringify(x) !== JSON.stringify(y)) out.push({ step: 'picture', where: at, what: `was ${say(x)}, is ${say(y)}, so every drawn film is another file` });
   }
-  for (const [k, d] of Object.entries(a.guidance)) if (k in b.guidance && b.guidance[k] !== d) out.push({ step: 'guidance', where: k, what: 'has other words' });
+  // Something new may be named where the old ones are, and describes itself. A new prompt or guide is new words about how to work.
+  const fresh = new Set([...Object.keys(b.tools).filter((n) => !(n in a.tools)), ...out.filter((c) => c.step === 'added').flatMap((c) => [c.where.split('.').pop()!, c.what.replace(/ is new$/, '')])]);
+  for (const [k, was] of Object.entries(a.guidance)) if (k in b.guidance && !onlyNames(was, b.guidance[k]!, fresh)) out.push({ step: 'guidance', where: k, what: firstDifference(was, b.guidance[k]!) });
+  for (const k of Object.keys(b.guidance)) if (!(k in a.guidance) && /^(prompt|guide|instructions), /.test(k)) out.push({ step: 'guidance', where: k, what: 'is new' });
+  for (const k of Object.keys(a.guidance)) if (!(k in b.guidance) && /^argument, /.test(k)) { const t = b.tools[k.slice(10).split(/[./]/)[0]!]; if (t && !out.some((c) => c.step === 'breaking' && k.endsWith(c.where))) out.push({ step: 'guidance', where: k, what: 'says nothing now' }); }
   return out;
 }
 
-/** The version step a list of changes asks for, and whether `to` is that far from `from`. */
-export function stepNeeded(changes: readonly Change[]): 'major' | 'minor' | 'patch' {
-  return changes.some((c) => c.step === 'breaking') ? 'major' : changes.length ? 'minor' : 'patch';
+const tokens = (s: string): string[] => s.match(/[\w-]+|[^\s\w]/g) ?? [];
+/** Whether the new words are the old ones, with nothing put in but these names and the commas between them. */
+export function onlyNames(was: string, now: string, names: ReadonlySet<string>): boolean {
+  const old = tokens(was); let i = 0;
+  for (const t of tokens(now)) if (t === old[i]) i++; else if (t !== ',' && !names.has(t)) return false;
+  return i === old.length;
 }
-export function stepTaken(from: string, to: string): 'major' | 'minor' | 'patch' | 'none' {
+function firstDifference(was: string, now: string): string {
+  const a = tokens(was), b = tokens(now); let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  const near = (l: string[]): string => l.slice(Math.max(0, i - 3), i + 8).join(' ') || 'nothing';
+  return `was "${near(a)}", is "${near(b)}"`;
+}
+
+/** The guidance of a version in one short code, so that a comparison can say which words it was about. */
+export const guidanceCode = (c: Contract): string => digest(JSON.stringify(Object.entries(c.guidance).sort(([a], [b]) => (a < b ? -1 : 1))));
+/** A comparison of films made with new words and with the stable version's. */
+export interface Compared { stable: string; guidance: string; wins: number; ties: number; losses: number }
+/** Films made with these words beat those of the stable version: two points in three, over at least 24 requests. A tie is half a point. */
+export function provenBetter(r: Compared, stable: string, guidance: string): string | null {
+  const { wins, ties, losses } = r, all = wins + ties + losses;
+  if (r.stable !== stable) return `it compares with ${r.stable}, not ${stable}`;
+  if (r.guidance !== guidance) return `it is about other words (${r.guidance}, not ${guidance})`;
+  if (![wins, ties, losses].every((n) => Number.isInteger(n) && n >= 0)) return 'wins, ties and losses must be whole numbers';
+  if (all < 24) return `it has ${all} requests, and 24 are needed`;
+  return (wins + ties / 2) * 3 >= all * 2 ? null : `${wins} won, ${ties} level and ${losses} lost is not better`;
+}
+
+/** Whether `to` is later than `from`, and whether it is a new major version. */
+export function later(from: string, to: string): 'major' | 'yes' | 'same' | 'no' {
   const [a, b] = [from, to].map((v) => v.split('-')[0]!.split('.').map(Number)) as [number[], number[]];
-  return b[0]! !== a[0]! ? (b[0]! > a[0]! ? 'major' : 'none') : b[1]! !== a[1]! ? (b[1]! > a[1]! ? 'minor' : 'none') : b[2]! > a[2]! ? 'patch' : 'none';
+  const i = [0, 1, 2].find((n) => a[n] !== b[n]);
+  return i === undefined ? (from === to ? 'same' : 'yes') : b[i]! < a[i]! ? 'no' : i === 0 ? 'major' : 'yes';
 }
-/** Two copies of one version may not differ at all; a later version must be as far as its changes ask for. */
-export const farEnough = (needed: 'major' | 'minor' | 'patch', taken: 'major' | 'minor' | 'patch' | 'none'): boolean => {
-  const size = { none: 0, patch: 1, minor: 2, major: 3 };
-  return size[taken] >= size[needed];
-};
