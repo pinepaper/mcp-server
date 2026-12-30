@@ -87,7 +87,7 @@ export function findGuides(ask: string): DrawGuide[] {
       const name = g.name.toLowerCase();
       const words = g.words.split(' ');
       const score = terms.reduce((n, t) => {
-        if (name === t || (t.length >= 2 && name.includes(t))) return n + 4;
+        if (name === t || (t.length >= 3 && name.startsWith(t))) return n + 4;
         if (words.some((w) => w === t || w.replace(/(ing|s)$/, '') === t)) return n + 2;
         return n;
       }, 0);

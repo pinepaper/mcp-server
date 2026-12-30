@@ -4594,6 +4594,8 @@ async function handleToolCallInner(
             { type: 'set_canvas_size', width: draft?.width ?? width * scale, height: draft?.height ?? height * scale }, { type: 'set_background', backgroundColor: still ? '#ffffff' : '#000000' },
           ] }, options);
           if (canvas.isError) return canvas;
+          let uploadedAudio = false;
+          let uploadedAudioId: string | null = null;
           try {
             const spec = { width, height, duration, fps, scale, still, ...(motionBlurCfg ? { motionBlur: motionBlurCfg } : {}) };
             const made = replyResult(await executeOrGenerate(installDrawingCode(spec), 'Drawing', options, toolName, { [DRAW_STAGE_KEY]: stage }));
@@ -4601,6 +4603,12 @@ async function handleToolCallInner(
             if (audioPath && audioCfg) {
               const aud = await handleToolCall('pinepaper_media', { action: 'upload_audio', url: audioPath, volume: audioCfg.volume, timeOffset: audioCfg.start, loop: audioCfg.loop }, options);
               if (aud.isError) return aud;
+              uploadedAudio = true;
+              const audRes = replyResult(aud);
+              const mediaObj = audRes.media as { id?: unknown } | undefined;
+              uploadedAudioId = typeof mediaObj?.id === 'string' ? mediaObj.id
+                : typeof audRes.mediaId === 'string' ? audRes.mediaId
+                : typeof audRes.id === 'string' ? audRes.id : null;
             }
             const graphics = made.graphics as Graphics | undefined, slow = still ? null : tooSlow(Number(made.msPerFrame) || 0, Math.round(duration * fps), graphics);
             if (slow) return refuse(slow, ErrorCodes.EXECUTION_ERROR);
@@ -4701,6 +4709,18 @@ async function handleToolCallInner(
             const reviewContent = reviewImages.map((im) => ({ type: 'image' as const, data: im.jpeg!, mimeType: 'image/jpeg' }));
             return { content: [{ type: 'text', text: JSON.stringify(reply) }, ...(still && typeof report.jpeg === 'string' ? [{ type: 'image' as const, data: report.jpeg, mimeType: 'image/jpeg' }] : [...(filmed.content ?? []).filter((c) => c.type === 'image'), ...reviewContent])], structuredContent: reply };
           } finally {
+            if (uploadedAudio) {
+              if (uploadedAudioId) {
+                await handleToolCall('pinepaper_media', { action: 'remove', id: uploadedAudioId }, options).catch(() => undefined);
+              } else {
+                await executeOrGenerate(
+                  '(function(){ var A = window.PinePaperAgent; if (A && typeof A.listMedia === "function" && typeof A.removeMedia === "function") { A.listMedia().forEach(function(m){ try { A.removeMedia(m.id); } catch(_) {} }); } return { success: true }; })();',
+                  'Remove drawing audio',
+                  options,
+                  toolName,
+                ).catch(() => undefined);
+              }
+            }
             await executeOrGenerate(DRAWING_DONE_CODE, 'Drawing done', options, toolName).catch(() => undefined);
           }
         };

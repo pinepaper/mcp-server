@@ -14,7 +14,7 @@ export const NOTES_A_SECOND = 10;
 
 /** Worker code, after the drawing helpers: `canvas`, `cx` and `frame` are the worker's own. */
 export const WORDS_SOURCE: string = String.raw`
-const words = { on: null, boxes: [], path: null, n: 0, inBox: new Set(), last: new Map(), lastT: -9, seenAt: new Set(), all: new Map(), found: new Map(), reads: 0, side: null, rgbCache: new Map(), swatch: null, thumb: null, prevThumb: null, diffs: [], small: null, looks: [], lookedT: -9, visual: [], clear: new Map() };
+const words = { on: null, boxes: [], path: null, clip: null, clips: [], n: 0, inBox: new Set(), last: new Map(), lastT: -9, seenAt: new Set(), all: new Map(), found: new Map(), reads: 0, side: null, rgbCache: new Map(), swatch: null, thumb: null, prevThumb: null, diffs: [], small: null, looks: [], lookedT: -9, visual: [], clear: new Map() };
 const LOOK_CELLS = ${LOOK_CELLS};
 ${LOOKS_SOURCE}
 const hearWords = (c) => {
@@ -31,18 +31,39 @@ const hearWords = (c) => {
   hearBoxes(c);
 };
 // The boxes a frame paints, in their order: a path that is one rectangle and is filled, or fillRect.
-const noteBox = (c, x, y, w, h) => {
-  const color = rgbOf(c.fillStyle), T = c.getTransform(), k = canvas.width / frame.width;
-  if ((color ? color[3] : 1) * c.globalAlpha < .5 || RealMath.abs(T.b) > 1e-3 || RealMath.abs(T.c) > 1e-3) return;
+const rectBox = (c, x, y, w, h) => {
+  const T = c.getTransform(), k = canvas.width / frame.width;
+  if (RealMath.abs(T.b) > 1e-3 || RealMath.abs(T.c) > 1e-3) return null;
   const X = [T.a * x + T.e, T.a * (x + w) + T.e].map((v) => v / k), Y = [T.d * y + T.f, T.d * (y + h) + T.f].map((v) => v / k);
   const box = [RealMath.min(...X), RealMath.min(...Y), RealMath.max(...X), RealMath.max(...Y)];
-  if (box.every(Number.isFinite) && words.boxes.length < 2000) words.boxes.push({ box, n: words.n++ });
+  return box.every(Number.isFinite) ? box : null;
+};
+const noteBox = (c, x, y, w, h) => {
+  const color = rgbOf(c.fillStyle), alpha = (color ? color[3] : 1) * c.globalAlpha;
+  if (alpha < .5) return;
+  let box = rectBox(c, x, y, w, h);
+  if (!box) return;
+  if (Array.isArray(words.clip)) {
+    box = cross(box, words.clip);
+    if (areaOf(box) < 1) return;
+  }
+  if (words.boxes.length < 2000) words.boxes.push({ box, n: words.n++, opaque: words.clip !== 'complex' && color !== null && alpha >= .98 });
 };
 const hearBoxes = (c) => {
-  const on = (name, then) => { const was = c[name]; c[name] = function (...a) { if (words.on) { try { then(a); } catch (e) { /* a note is never worth a frame */ } } return was.apply(c, a); }; };
+  const on = (name, then) => { const was = c[name]; if (typeof was !== 'function') return; c[name] = function (...a) { if (words.on) { try { then(a); } catch (e) { /* a note is never worth a frame */ } } return was.apply(c, a); }; };
+  on('save', () => { words.clips.push(words.clip); });
+  on('restore', () => { words.clip = words.clips.length ? words.clips.pop() : null; });
+  on('reset', () => { words.clip = null; words.clips = []; });
   on('beginPath', () => { words.path = []; });
   for (const n of ['rect', 'roundRect']) on(n, (a) => { if (words.path) words.path.push(a.slice(0, 4).map(Number)); });
   for (const n of ['moveTo', 'lineTo', 'arc', 'arcTo', 'ellipse', 'bezierCurveTo', 'quadraticCurveTo']) on(n, () => { words.path = null; });
+  on('clip', (a) => {
+    if (words.clip === 'complex') return;
+    if (words.path && words.path.length === 1 && typeof a[0] !== 'object') {
+      const b = rectBox(c, ...words.path[0]);
+      words.clip = b ? (Array.isArray(words.clip) ? cross(words.clip, b) : b) : 'complex';
+    } else words.clip = 'complex';
+  });
   on('fill', (a) => { if (words.path && words.path.length === 1 && typeof a[0] !== 'object') noteBox(c, ...words.path[0]); });
   on('fillRect', (a) => noteBox(c, ...a.map(Number)));
 };
@@ -77,26 +98,54 @@ const noteWord = (c, s, x, y, isStroke = false) => {
   const box = [RealMath.min(...xs), RealMath.min(...ys), RealMath.max(...xs), RealMath.max(...ys)];
   if (!box.every(Number.isFinite)) return;
   const f = /([\d.]+)px(?:\/\S+)?\s+["']?([^"',]+)/.exec(c.font) || [0, 10, ''];
-  words.on.push({ s, box, n: words.n++, alpha, color, paint: isPaint, font: String(f[2]).trim(), size: f[1] * RealMath.sqrt(RealMath.abs(T.a * T.d - T.b * T.c)) / k, rot: RealMath.atan2(T.b, T.a),
+  const sc = RealMath.sqrt(RealMath.abs(T.a * T.d - T.b * T.c)) / k;
+  words.on.push({ s, box, n: words.n++, alpha, color, paint: isPaint, font: String(f[2]).trim(), size: f[1] * sc, rot: RealMath.atan2(T.b, T.a), sw: isStroke ? c.lineWidth * sc : 0,
     ink: [{ s, x, y, font: c.font, space: c.letterSpacing, align: c.textAlign, base: c.textBaseline, stroke: isStroke, lw: isStroke ? c.lineWidth : 0, T: [T.a / k, T.b / k, T.c / k, T.d / k, T.e / k, T.f / k] }] });
 };
 const cross = (a, b) => [RealMath.max(a[0], b[0]), RealMath.max(a[1], b[1]), RealMath.min(a[2], b[2]), RealMath.min(a[3], b[3])];
 const areaOf = (b) => RealMath.max(0, b[2] - b[0]) * RealMath.max(0, b[3] - b[1]);
-// Letters written one at a time are one word, and a shadow under a word is not a second one.
+// Letters written one at a time are one word, and shadows/extrusion/stroke+fill passes under a word are not duplicates.
 const joined = (raw) => {
-  const out = [];
+  const dedup = [];
   for (const w of raw) {
+    const isEdge = !!(w.color && w.alpha >= .5 && w.sw >= RealMath.max(2, .03 * w.size));
+    const idx = dedup.findIndex((d) => d.s === w.s && areaOf(cross(d.box, w.box)) > .5 * RealMath.min(areaOf(d.box), areaOf(w.box)));
+    if (idx >= 0) {
+      const d = dedup[idx];
+      const edge = isEdge ? w.color : d.edge;
+      const wIsStroke = !!(w.ink && w.ink[0] && w.ink[0].stroke);
+      const dIsStroke = !!(d.ink && d.ink[0] && d.ink[0].stroke);
+      if (wIsStroke && !dIsStroke) dedup[idx] = { ...d, edge, n: RealMath.max(d.n, w.n) };
+      else dedup[idx] = { ...w, edge };
+      continue;
+    }
+    dedup.push({ ...w, ...(isEdge ? { edge: w.color } : {}) });
+  }
+  const out = [];
+  for (const w of dedup) {
     const p = out[out.length - 1];
-    if (p && p.s === w.s && areaOf(cross(p.box, w.box)) > .5 * areaOf(w.box)) { out[out.length - 1] = w; continue; }
     const gap = p ? w.box[0] - p.box[2] : 0;
-    if (p && [...w.s].length <= 2 && p.font === w.font && RealMath.abs(p.size - w.size) < .3 * w.size && RealMath.abs(p.rot - w.rot) < .3
-      && RealMath.abs((p.box[1] + p.box[3]) - (w.box[1] + w.box[3])) < 1.4 * w.size && gap > -.35 * w.size && gap < 1.1 * w.size && (p.letters || [...p.s].length <= 2)) {
+    const between = p && gap > 0 && dedup.some((o) => {
+      if (o === w || o.n === p.n) return false;
+      const mx = (o.box[0] + o.box[2]) / 2;
+      if (!(mx > p.box[2] && mx < w.box[0])) return false;
+      const y0 = RealMath.max(p.box[1], w.box[1]), y1 = RealMath.min(p.box[3], w.box[3]);
+      return RealMath.min(y1, o.box[3]) - RealMath.max(y0, o.box[1]) > .2 * RealMath.min(y1 - y0, o.box[3] - o.box[1]);
+    });
+    if (p && !between && [...w.s].length <= 2 && p.font === w.font && RealMath.abs(p.size - w.size) < .3 * w.size && RealMath.abs(p.rot - w.rot) < .3
+      && RealMath.abs((p.box[1] + p.box[3]) - (w.box[1] + w.box[3])) < 1.4 * w.size && gap > -.35 * w.size && gap < .7 * w.size && (p.letters || [...p.s].length <= 2)) {
       p.s += (gap > .28 * w.size ? ' ' : '') + w.s; p.box = [p.box[0], RealMath.min(p.box[1], w.box[1]), w.box[2], RealMath.max(p.box[3], w.box[3])];
-      p.alpha = RealMath.min(p.alpha, w.alpha); p.n = w.n; p.letters = true; p.ink = p.ink.concat(w.ink); continue;
+      p.alpha = RealMath.min(p.alpha, w.alpha); p.n = RealMath.max(p.n, w.n); p.letters = true; p.ink = p.ink.concat(w.ink);
+      if (!p.edge && w.edge) p.edge = w.edge;
+      continue;
     }
     out.push({ ...w });
   }
   return out;
+};
+const occluded = (w, boxes) => {
+  const a = areaOf(w.box);
+  return a > 0 && boxes.some((q) => q.opaque && q.n > w.n && areaOf(cross(w.box, q.box)) >= .85 * a);
 };
 // How much of a part of the finished picture is in this colour. The film's own canvas is never read: that could change how it draws.
 const share = (bitmap, box, color) => {
@@ -134,7 +183,7 @@ const boxUnder = (w, boxes) => {
   return high >= tall && high <= 3.2 * w.size && wide >= .5 * (w.box[2] - w.box[0]) ? b.box : null;
 };
 const noteFrame = (t, bitmap) => {
-  const boxes = words.boxes, wasBoxes = words.inBox; words.boxes = []; words.n = 0; words.path = null;
+  const boxes = words.boxes, wasBoxes = words.inBox; words.boxes = []; words.n = 0; words.path = null; words.clip = null; words.clips = [];
   const sameBox = (b) => b.map(RealMath.round).join(); words.inBox = new Set(boxes.map((b) => sameBox(b.box)));
   const now = joined(words.on), next = new Map(), dt = t - words.lastT, near = dt > 0 && dt < .25;
   words.on = null;
@@ -147,7 +196,7 @@ const noteFrame = (t, bitmap) => {
     a.to = t; a.seen += near ? dt : 0; if (w.still) a.still += dt;
     if (w.alpha >= a.alpha) { a.alpha = w.alpha; a.box = w.box; a.size = w.size; a.color = w.color; }
   }
-  const only = words.still, ready = now.filter((w) => (w.still || only) && w.alpha >= .5 && (w.color || w.paint) && w.box[2] > 0 && w.box[3] > 0 && w.box[0] < frame.width && w.box[1] < frame.height);
+  const only = words.still, ready = now.filter((w) => (w.still || only) && w.alpha >= .5 && (w.color || w.paint) && w.box[2] > 0 && w.box[3] > 0 && w.box[0] < frame.width && w.box[1] < frame.height && !occluded(w, boxes));
   const textContrast = (box) => {
     const k = bitmap.width / frame.width, pad = 6, b = cross([box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad], [0, 0, frame.width, frame.height]), w = b[2] - b[0], h = b[3] - b[1];
     if (!(w >= 4 && h >= 4)) return null;
@@ -168,11 +217,16 @@ const noteFrame = (t, bitmap) => {
     if (out > RealMath.max(3, .08 * a.size)) find('off', a, null, out, () => (a.color ? share(bitmap, a.box, a.color) > .06 : true));
     const minCR = a.size >= 28 ? 3.0 : 4.2;
     if (bitmap && a.s.trim().length >= 3 && a.box[2] - a.box[0] >= 8 && a.box[3] - a.box[1] >= 8) {
-      const cr = textContrast(a.box);
+      let effCR = textContrast(a.box);
+      // Outlined text may fill the sampling rim with its own stroke; compare fill vs visible outline when both appear on screen.
+      if (effCR !== null && effCR < minCR && a.edge && a.color && share(bitmap, a.box, a.edge) > .04 && share(bitmap, a.box, a.color) > .04) {
+        const lf = lumOf(a.color[0], a.color[1], a.color[2]), le = lumOf(a.edge[0], a.edge[1], a.edge[2]);
+        effCR = RealMath.max(effCR, (RealMath.max(lf, le) + .05) / (RealMath.min(lf, le) + .05));
+      }
       // Marks on a scale are meant to stay in the background. Words are judged by how they look most of their time, not while they fade.
-      if (cr !== null && !(isNumber(a.s) && a.size < .035 * RealMath.min(frame.width, frame.height))) {
-        const low = cr < minCR;
-        if (low) find('faint', a, null, cr, () => true, { size: a.size, minCR, clear: 0 });
+      if (effCR !== null && !(isNumber(a.s) && a.size < .035 * RealMath.min(frame.width, frame.height))) {
+        const low = effCR < minCR;
+        if (low) find('faint', a, null, effCR, () => true, { size: a.size, minCR, clear: 0 });
         const f = words.found.get('faint|' + a.s + '|');
         if (!low) { const n = (words.clear.get(a.s) || 0) + 1; if (n > 1 || words.clear.size < 400) words.clear.set(a.s, n); }
         if (f) f.clear = words.clear.get(a.s) || 0;

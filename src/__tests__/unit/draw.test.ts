@@ -585,7 +585,18 @@ describe('what this computer cannot do', () => {
   });
   it('parses static holds cleanly and flags dead mid-film or long ending holds only', () => {
     expect(readWords(JSON.stringify({ words: [], found: [] })).holds).toEqual([]);
-    const parsed = readWords(JSON.stringify({ words: [], found: [], holds: [{ from: 2, to: 5.2, seconds: 3.2 }, { from: 'bad', to: 4, seconds: 2 }] }));
+    const parsed = readWords(JSON.stringify({
+      words: [],
+      found: [],
+      visual: [
+        { t: 0.5, changed: 0.05 },
+        { t: 2.5, changed: 0.001 },
+        { t: 3.5, changed: 0.001 },
+        { t: 5.2, changed: 0.001 },
+        { t: 5.6, changed: 0.05 },
+        { t: 'bad', changed: 0 },
+      ],
+    }));
     expect(parsed.holds).toEqual([{ from: 2, to: 5.2, seconds: 3.2 }]);
     expect(pacingFaults(parsed.holds, { duration: 10, still: true })).toEqual([]);
     expect(pacingFaults(parsed.holds, { duration: 4, still: false })).toEqual([]);

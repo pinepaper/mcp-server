@@ -13,7 +13,11 @@ import { PARTS, findParts, partsSource, partsText } from '../../draw/parts/index
 import { DRAW_GUIDES, findGuides } from '../../draw/guides.js';
 import { WORKER_SOURCE } from '../../draw/sandbox.js';
 import { keptText, madeAs } from '../../draw/source.js';
-import { detectSceneCuts } from '../../draw/words.js';
+import { detectSceneCuts, WORDS_SOURCE } from '../../draw/words.js';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { handleToolCall } from '../../tools/handlers.js';
 import { finishedNote } from '../../tools/handlers.js';
 import { DrawInputSchema } from '../../types/schemas.js';
 
@@ -183,6 +187,143 @@ describe('3D edge smoothing, studio surface helper, and category guides', () => 
       expect(PARTS.some((p) => p.name === g.name)).toBe(false);
       expect(findGuides(g.name)[0]?.name).toBe(g.name);
       expect(partsText(g.name)).toContain(`[guide: ${g.name}]`);
+    }
+    expect(findGuides('art')).toEqual([]);
+    expect(findGuides('chart')[0]?.name).toBe('charts');
+    expect(findGuides('charts')[0]?.name).toBe('charts');
+    expect(findGuides('3d')[0]?.name).toBe('3d');
+  });
+
+  it('deduplicates outlined/extruded words, preserves edge color, avoids bridging across intervening words, and skips occluded words', () => {
+    const { joined, occluded } = new Function(
+      'RealMath',
+      `${WORDS_SOURCE}\nreturn { joined, occluded };`,
+    )(Math) as {
+      joined: (raw: Array<Record<string, unknown>>) => Array<Record<string, unknown>>;
+      occluded: (w: Record<string, unknown>, boxes: Array<{ box: number[]; n: number; opaque: boolean }>) => boolean;
+    };
+
+    const mk = (s: string, box: number[], n: number, opts: { color?: number[]; size?: number; stroke?: boolean; sw?: number } = {}) => ({
+      s,
+      box,
+      n,
+      alpha: 1,
+      color: opts.color ?? [255, 255, 255, 1],
+      paint: false,
+      font: 'Poppins',
+      size: opts.size ?? 80,
+      rot: 0,
+      sw: opts.sw ?? 0,
+      ink: [{ s, x: box[0], y: box[3], font: `${opts.size ?? 80}px Poppins`, space: '0px', align: 'left', base: 'alphabetic', stroke: !!opts.stroke, lw: opts.sw ?? 0, T: [1, 0, 0, 1, 0, 0] }],
+    });
+
+    // Multi-pass extruded + outlined text collapses to one entry with stroke edge preserved.
+    const outlined = joined([
+      mk('HELLO', [104, 104, 304, 184], 1, { color: [11, 36, 88, 1], stroke: true, sw: 14 }),
+      mk('HELLO', [102, 102, 302, 182], 2, { color: [11, 36, 88, 1], stroke: false }),
+      mk('HELLO', [100, 100, 300, 180], 3, { color: [11, 36, 88, 1], stroke: true, sw: 14 }),
+      mk('HELLO', [100, 100, 300, 180], 4, { color: [255, 255, 255, 1], stroke: false }),
+    ]);
+    expect(outlined).toHaveLength(1);
+    expect(outlined[0]?.color).toEqual([255, 255, 255, 1]);
+    expect(outlined[0]?.edge).toEqual([11, 36, 88, 1]);
+
+    // Stroke after fill keeps the fill color while recording the outline edge.
+    const fillThenStroke = joined([
+      mk('BADGE', [100, 100, 300, 180], 1, { color: [255, 255, 255, 1], stroke: false }),
+      mk('BADGE', [100, 100, 300, 180], 2, { color: [11, 36, 88, 1], stroke: true, sw: 12 }),
+    ]);
+    expect(fillThenStroke).toHaveLength(1);
+    expect(fillThenStroke[0]?.color).toEqual([255, 255, 255, 1]);
+    expect(fillThenStroke[0]?.edge).toEqual([11, 36, 88, 1]);
+
+    // Non-adjacent digits with another word between them must not merge into "2 1".
+    const bridged = joined([
+      mk('2', [100, 100, 220, 300], 1, { size: 220 }),
+      mk('FOR', [230, 160, 330, 240], 2, { size: 90 }),
+      mk('1', [340, 100, 440, 300], 3, { size: 220 }),
+    ]);
+    expect(bridged.map((w) => w.s)).toEqual(['2', 'FOR', '1']);
+
+    // Adjacent single-letter glyphs still join cleanly into one word.
+    const letters = joined(['S', 'p', 'o', 'k', 'e'].map((ch, i) => mk(ch, [100 + i * 42, 100, 138 + i * 42, 180], i + 1, { size: 80 })));
+    expect(letters.map((w) => w.s)).toEqual(['Spoke']);
+
+    // Occlusion only triggers for later opaque boxes covering most of the word.
+    const word = { box: [100, 100, 200, 140], n: 5 };
+    expect(occluded(word, [{ box: [0, 0, 400, 400], n: 10, opaque: true }])).toBe(true);
+    expect(occluded(word, [{ box: [0, 0, 400, 400], n: 10, opaque: false }])).toBe(false);
+    expect(occluded(word, [{ box: [0, 0, 400, 400], n: 2, opaque: true }])).toBe(false);
+  });
+
+  it('runs noteFrame inside the motionBlur mid-subframe branch before later subframes run', () => {
+    const loopStart = WORKER_SOURCE.indexOf('for (let k = 0; k < N; k++)');
+    const loopEnd = WORKER_SOURCE.indexOf('blurCx.globalAlpha = 1;', loopStart);
+    const branchEnd = WORKER_SOURCE.indexOf('return blurCanvas.transferToImageBitmap();', loopEnd);
+    const loopBody = WORKER_SOURCE.slice(loopStart, loopEnd);
+    expect(loopBody).toContain('words.boxes = [];');
+    expect(loopBody).toContain('noteFrame(m.t, noteBitmap);');
+    expect(WORKER_SOURCE.slice(loopEnd, branchEnd)).not.toContain('noteFrame(');
+  });
+
+  it('cleans up uploaded audio after pinepaper_draw finishes so follow-up passes are not blocked', async () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'pp-draw-audio-'));
+    const prevDir = process.env.PINEPAPER_EXPORT_DIR;
+    process.env.PINEPAPER_EXPORT_DIR = tmp;
+    const calls: string[] = [];
+    try {
+      const wav = Buffer.alloc(48);
+      wav.write('RIFF', 0);
+      wav.writeUInt32LE(40, 4);
+      wav.write('WAVEfmt ', 8);
+      wav.writeUInt32LE(16, 16);
+      wav.writeUInt16LE(1, 20);
+      wav.writeUInt16LE(1, 22);
+      wav.writeUInt32LE(8000, 24);
+      wav.writeUInt32LE(16000, 28);
+      wav.writeUInt16LE(2, 32);
+      wav.writeUInt16LE(16, 34);
+      wav.write('data', 36);
+      wav.writeUInt32LE(4, 40);
+      writeFileSync(join(tmp, 'bed.wav'), wav);
+
+      const mockController = {
+        connected: true,
+        executeCode: async (code: string) => {
+          if (code.includes('A.uploadAudio(')) {
+            calls.push('upload_audio');
+            return { success: true, result: { success: true, action: 'upload_audio', media: { id: 'aud_1', registryId: 'reg_1' } } };
+          }
+          if (code.includes('A.removeMedia(')) {
+            calls.push(code.includes('"aud_1"') || code.includes("'aud_1'") ? 'remove:aud_1' : 'remove:list');
+            return { success: true, result: { success: true, action: 'remove', id: 'aud_1', removed: true } };
+          }
+          if (code.includes('listMedia().length')) {
+            return { success: true, result: { success: true, open: false, media: 0, page: { width: 640, height: 360, color: '#ffffff' }, items: 0 } };
+          }
+          if (code.includes('installDrawingCode') || code.includes('registerRenderHook')) {
+            return { success: true, result: { success: true, fontsMissing: [], msPerFrame: 2 } };
+          }
+          if (code.includes('__ppDrawing')) {
+            if (code.includes("do: 'words'")) return { success: true, result: { success: true, words: '{}' } };
+            return { success: true, result: { success: true, taken: 30, failed: null } };
+          }
+          return { success: true, result: { success: true } };
+        },
+      };
+
+      await handleToolCall(
+        'pinepaper_draw',
+        { code: 'function draw(ctx, t) { box(0, 0, 10, 10, 0, "#fff"); }', width: 640, height: 360, duration: 1, output: 'out.mp4', audio: 'bed.wav' },
+        { executionMode: 'browser', executeInBrowser: true, browserController: mockController as never },
+      );
+
+      expect(calls).toContain('upload_audio');
+      expect(calls.some((c) => c === 'remove:aud_1' || c === 'remove:list')).toBe(true);
+    } finally {
+      if (prevDir === undefined) delete process.env.PINEPAPER_EXPORT_DIR;
+      else process.env.PINEPAPER_EXPORT_DIR = prevDir;
+      rmSync(tmp, { recursive: true, force: true });
     }
   });
 });

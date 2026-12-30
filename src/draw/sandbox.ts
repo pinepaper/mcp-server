@@ -99,24 +99,23 @@ function one(m) {
     blurCx.globalCompositeOperation = 'source-over';
     blurCx.globalAlpha = 1;
     blurCx.clearRect(0, 0, blurCanvas.width, blurCanvas.height);
-    let noteBitmap = null, didNote = false;
     for (let k = 0; k < N; k++) {
       const subT = clamp(m.t + ((k + 0.5) / N - 0.5) * win, 0, frame.duration);
       state = seedState;
       cx.reset(); partsStart(); cx.scale(canvas.width / frame.width, canvas.height / frame.height);
       const slot = RealMath.floor(m.t * ${NOTES_A_SECOND} + 1e-6);
       const note = m.film === true && k === mid && !words.seenAt.has(slot);
-      if (note) { words.seenAt.add(slot); words.on = []; didNote = true; }
-      draw(cx, subT, { ...frame });
+      if (note) { words.seenAt.add(slot); words.on = []; words.boxes = []; words.n = 0; words.path = null; words.clip = null; words.clips = []; }
+      try { draw(cx, subT, { ...frame }); } catch (e) { words.on = null; throw e; }
       blurCx.globalAlpha = 1 / (k + 1);
       blurCx.drawImage(canvas, 0, 0);
-      if (note) noteBitmap = canvas.transferToImageBitmap();
+      if (note) {
+        const noteBitmap = canvas.transferToImageBitmap();
+        try { noteFrame(m.t, noteBitmap); } catch (e) { words.on = null; }
+        noteBitmap.close();
+      }
     }
     blurCx.globalAlpha = 1;
-    if (didNote && noteBitmap) {
-      try { noteFrame(m.t, noteBitmap); } catch (e) { words.on = null; }
-      noteBitmap.close();
-    }
     return blurCanvas.transferToImageBitmap();
   }
   const note = paintAt(m);
