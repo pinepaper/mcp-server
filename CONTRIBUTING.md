@@ -99,6 +99,18 @@ fix: resolve item deletion failing on template items
 docs: update README with bun instructions
 ```
 
+### How large a version step to take
+
+`bun run check:stable` compares your work with a recorded published version (`scripts/stable/stable.json`): tools, arguments, answers, settings, helpers, instructions, and what 61 fixed drawings paint. It needs no browser.
+
+| What changed | Version step |
+|---|---|
+| Something that worked may not work, such as a tool or an argument that is gone or narrower | Major |
+| A kept drawing comes out differently, the assistant is told something else, or something is new | Minor |
+| None of these | Patch |
+
+A new drawing helper needs a drawing in `scripts/stable/drawings/`. The recording is made from a published version: `bun scripts/stable/compare.ts --record scripts/stable/stable.json <checkout of that version>`. Never record again to make the check pass.
+
 ### Public repository hygiene
 
 This repository is public. Commit messages, comments, test names and docs say what the code does, in neutral terms. They do not carry tracking codes, local paths, private links, measurements of how a fix was found, or the names of other products.
