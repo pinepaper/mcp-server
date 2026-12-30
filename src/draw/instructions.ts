@@ -28,7 +28,7 @@ export const DRAW_SAVE_SCENE = {
 } as const;
 
 export const DRAW_DESCRIPTIONS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], string>> = {
-  pinepaper_draw: 'Render Canvas 2D code (scene.js or inline) to .mp4 (default, 30 fps), .webm, .gif, .png, .jpg, or .pdf in the export folder (overwrites existing name). Returns file path, review frames, and diagnostics. Modes: {find:"surface"} (helpers: maze, wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish; guides: ideas, motion, charts, explainer, vertical, 3d, character); {from:"latest"} to inspect; {from, change, output} to patch; {from, editable:true} for stills.',
+  pinepaper_draw: 'Render Canvas 2D code (scene.js or inline) to .mp4 (default, 30 fps), .webm, .gif, .png, .jpg, or .pdf in the export folder (overwrites existing name). Returns file path, review frames, and diagnostics. Modes: {find:"surface"} (helpers: maze, wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish, surface, studioLight; guides: ideas, motion, charts, explainer, vertical, 3d, character); {from:"latest"} to inspect; {from, change, output} to patch; {from, editable:true} for stills.',
   pinepaper_set_toolkit: 'Load additional tools into this session only when the listed tools do not cover the request. Pass load to add domain groups, plain keywords, or individual tool names on top of the active list (for example {load:["sound"]}, or captions, chart, diagram, map, template, brand, lottie; 3d for a 3D scene with cameras and models); loaded tools persist for the rest of the session. Pass toolkit to replace the active session profile (for example {toolkit:"minimal"} for editable scene tools, or {toolkit:"draw"} to reset to the default set). Returns the updated tool list and any newly relevant instructions.',
 };
 export const DRAW_SCHEMAS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], Record<string, unknown>>> = {
@@ -80,7 +80,7 @@ function drawingPath(): string {
 export function drawInstructions(): string {
   return `Write canvas code; PinePaper renders the film, picture or PDF. No HTML or Python.
 A vague wish? Do not ask: make it, say what you assumed, unknown names blank to fill.
-Helpers: maze, wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish, surface. Guides: {find:"motion"} (ideas, charts, explainer, vertical, 3d, character).
+Helpers: maze, wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish, surface, studioLight. Guides: {find:"motion"} (ideas, charts, explainer, vertical, 3d, character).
 To keep it editable: pinepaper_agent_batch_execute. Revise a film: {from:"latest"} first.
 1. Write ${drawingPath()} (or inline code). A film starts with its plan in comments:
  Idea: the thing asked about does it itself, with its own parts, in one picture carrying it all (the cut pie IS the chart; the kite's string writes the name). Never swap or fade what can be seen happening.
@@ -98,7 +98,7 @@ Given (pts=[[x,y],..]; soft=curve):
  say(text,x,y,size,color,{font,weight,italic,scale,rot,alpha,edge,edgeWidth,drop,dropColor,glow,align,space,lead}) x,y=middle; \\n=newline; shrinks to fit
 3D/glass/liquid/smoke: top-level const fx = shader(\`void mainImage(out vec4 c, in vec2 p){..}\`) (GLSL ES 3.0, iTime, iResolution; no inner AA loop). In draw: fx(t,uniforms,x,y,w,h); false=draw flat.
 Labels ON solids: top-level const label = art(w,h,(ctx)=>{..}), uniform sampler2D label (0,0=bottom-left; .a=where painted), looked up in the solid's own coords.
-Product: 65-75% height, base inside frame, brand across 2/3 front facing camera last 1.5 s. Few colours; near black/white sweep, pool of light, softbox reflections, thin bright rims, bevelled edges, filmic curve. Shoe/tool: true side outline, width along length, rounded ends. Glass: colourless, thick walls, heavy base, liquid glows inside, flat top below shoulder. Metal: bright-to-dark bands.
+Product: 65-75% height, base inside frame, brand across 2/3 front facing camera last 1.5 s. Few colours; near black/white sweep, pool of light, studioLight(), bevelled edges. Shoe/tool: true side outline, width along length, rounded ends. Glass: colourless, thick walls, heavy base, liquid glows inside, flat top below shoulder. Metal: bright-to-dark bands.
 Still/coloring sheet: .png or .pdf, no duration. Letter 816x1056, A4 794x1123, white, 40 px margins; coloring: 5 px black outlines (3 px older kids), white areas, black pupils only.
 Fonts: friendly Fredoka, Lilita One, Quicksand; loud Archivo Black, Bebas Neue; elegant (italic:true) Instrument Serif, Bodoni Moda, Playfair Display, Fraunces; plain Inter, JetBrains Mono (+16 more).
 Craft: real multi-part subject, layered shading/rims, parallax, joints from hip/shoulder, follow-through and non-looping secondary motion. Animal: neck, back and belly one smooth outline, thick thighs, thin shins, hocks bent back. Name lands big, holds 1.5 s. Words, subject and parts clear of each other (5% margin, hands off face, counter synced with bar). Check wordsShown spelling.`;

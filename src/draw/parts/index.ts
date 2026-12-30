@@ -765,7 +765,7 @@ export function partsText(ask: string): string {
   if (found.length) {
     sections.push(`${found.map((p) => `${p.name}: ${p.makes}.\n ${p.call}\n ${p.example}`).join('\n')}\nCall ${names.length > 1 ? 'them' : 'it'} in the drawing like line() or say(): already there, nothing to load. The look is yours to draw.`);
     if (names.includes('surface')) {
-      sections.push('GLSL studio lighting hint:\n- Fresnel: float f = mix(0.04, 1.0, pow(1.0 - max(dot(N, V), 0.0), 5.0));\n- Softbox: vec3 R = reflect(-V, N); float box = smoothstep(0.62, 0.96, dot(R, normalize(vec3(-0.5, 0.7, 0.5))));\n- Filmic tone map: c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);');
+      sections.push('For 3D GLSL shaders, call studioLight() (see {find:"studioLight"}) for curved softbox + coloured edge lighting, clearcoat, SDF soft shadow/AO, and filmic tone mapping.');
     }
   }
   if (guides.length) {

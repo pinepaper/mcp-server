@@ -76,7 +76,7 @@ export const DRAW_GUIDES: readonly DrawGuide[] = [
       'Frame the hero object at 65-75% of frame height with its full base inside the safe area and a grounded contact shadow.',
       'Shoes and tools: start from the true side outline, give it width along its length, and round the ends. Keep to few colours.',
       'Use a clean dark or light studio sweep with a soft pool of light underneath; avoid busy backgrounds.',
-      'Light glossy/glass/metal shapes with surface() in 2D or GLSL Fresnel + softbox reflections + ACES filmic tone mapping; add gentle camera() push or turntable.',
+      'Light glossy/glass/metal shapes with surface() in 2D or shader(studioLight() + ...) in 3D for softbox + coloured edge light, clearcoat, contact AO/shadows, and filmic tone mapping; add gentle camera() push or turntable.',
       'Turn the primary label cleanly toward the camera for the final 1.5 s.',
     ],
   },
