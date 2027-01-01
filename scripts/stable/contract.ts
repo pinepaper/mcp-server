@@ -79,7 +79,7 @@ async function session(root: string, env: Record<string, string>, asks: Array<{ 
   const child = spawn('bun', ['src/cli.ts'], {
     cwd: root, stdio: ['pipe', 'pipe', 'pipe'],
     // Nothing of this computer decides what is recorded, and no browser is started.
-    env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', DO_NOT_TRACK: '1', LANG: 'en_US.UTF-8', PINEPAPER_CHROME_PATH: '/no/browser/here', PINEPAPER_DESIGN_RECORDS: 'off', ...env },
+    env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', DO_NOT_TRACK: '1', LANG: 'en_US.UTF-8', PINEPAPER_CHROME_PATH: '/no/browser/here', PINEPAPER_DESIGN_RECORDS: 'off', PINEPAPER_EXPORT_DIR: '/tmp/pinepaper-exports', ...env },
   });
   let text = '', noise = '';
   const got = new Map<number, Obj>(), wake = new Map<number, () => void>();

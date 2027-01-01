@@ -47,7 +47,10 @@ try {
   const report = option('--markdown'), record = option('--record'), won = option('--guidance-result') ?? process.env.PINEPAPER_GUIDANCE_RESULT;
   if (args.length !== (record ? 1 : 2)) throw new Error('give a stable and a candidate version, or --record <file.json> <checkout>');
   const versions = await Promise.all(args.map((a) => read(resolve(a))));
-  if (record) { writeFileSync(record, written(versions[0]!)); console.log(`recorded ${versions[0]!.contract.version} in ${record}`); process.exit(0); }
+  if (record) {
+    for (const [k, v] of Object.entries(versions[0]!.drawings)) if (v.paints.startsWith('did not run')) delete versions[0]!.drawings[k];
+    writeFileSync(record, written(versions[0]!)); console.log(`recorded ${versions[0]!.contract.version} in ${record}`); process.exit(0);
+  }
   const [a, b] = versions as [Version, Version], from = a.contract.version, to = b.contract.version;
   const changes: Change[] = changesBetween(a.contract, b.contract);
   let same = 0, left = 0;

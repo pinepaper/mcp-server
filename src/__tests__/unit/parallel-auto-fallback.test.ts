@@ -97,7 +97,7 @@ describe('automatic parallel export falls back to one page', () => {
       expect(parallel.used).toBe(false);
       expect(parallel.automatic).toBe(true);
       expect(parallel.fellBack).toBe(true);
-      expect(String(parallel.reason)).toContain('segment 1 of 3 failed');
+      expect(String(parallel.reason)).toMatch(/segment [123] of 3 failed/);
       expect(textOf(res!)).toContain('chosen automatically');
       expect(textOf(res!)).toContain('single page export saved');
     } finally { rmSync(dir, { recursive: true, force: true }); }

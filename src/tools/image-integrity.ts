@@ -362,3 +362,155 @@ export function validateImageDataUrl(dataUrl: string): string | null {
   const buf = Buffer.from(m[1]!, 'base64');
   return validateImageBytes(buf);
 }
+
+export interface SniffedImageMime {
+  mime: string;
+  animated: boolean;
+}
+
+function normalizeMimeFamily(mime: string): string {
+  const clean = mime.split(';')[0]!.trim().toLowerCase();
+  if (clean === 'image/jpg') return 'image/jpeg';
+  if (clean === 'image/apng' || clean === 'image/x-png') return 'image/png';
+  if (clean === 'image/svg') return 'image/svg+xml';
+  return clean;
+}
+
+function pngHasAnimationControl(buf: Buffer): boolean {
+  let pos = 8;
+  while (pos + 12 <= buf.length) {
+    const len = buf.readUInt32BE(pos);
+    const type = buf.subarray(pos + 4, pos + 8).toString('ascii');
+    if (type === 'acTL') return true;
+    if (type === 'IDAT' || type === 'IEND') return false;
+    const next = pos + 12 + len;
+    if (next <= pos || next > buf.length) return false;
+    pos = next;
+  }
+  return false;
+}
+
+function webpIsAnimated(buf: Buffer): boolean {
+  let pos = 12;
+  while (pos + 8 <= buf.length) {
+    const fourcc = buf.subarray(pos, pos + 4).toString('ascii');
+    const size = buf.readUInt32LE(pos + 4);
+    if (fourcc === 'ANIM') return true;
+    if (fourcc === 'VP8X' && pos + 9 <= buf.length && (buf[pos + 8]! & 0x02) !== 0) return true;
+    const padded = size + (size & 1);
+    const next = pos + 8 + padded;
+    if (next <= pos || next > buf.length) return false;
+    pos = next;
+  }
+  return false;
+}
+
+function gifIsAnimated(buf: Buffer): boolean {
+  if (buf.length < 13) return false;
+  const packed = buf[10]!;
+  let pos = 13;
+  if ((packed & 0x80) !== 0) {
+    pos += 3 * (1 << ((packed & 0x07) + 1));
+  }
+  let frames = 0;
+  while (pos < buf.length) {
+    const intro = buf[pos++]!;
+    if (intro === 0x3b) return frames > 1;
+    if (intro === 0x21) {
+      if (pos >= buf.length) return frames > 1;
+      pos++;
+      const next = skipGifSubBlocks(buf, pos);
+      if (next === null) return frames > 1;
+      pos = next;
+    } else if (intro === 0x2c) {
+      frames++;
+      if (frames > 1) return true;
+      if (pos + 9 > buf.length) return false;
+      const imgPacked = buf[pos + 8]!;
+      pos += 9;
+      if ((imgPacked & 0x80) !== 0) {
+        pos += 3 * (1 << ((imgPacked & 0x07) + 1));
+      }
+      if (pos >= buf.length) return false;
+      pos++;
+      const next = skipGifSubBlocks(buf, pos);
+      if (next === null) return false;
+      pos = next;
+    } else {
+      return frames > 1;
+    }
+  }
+  return frames > 1;
+}
+
+/**
+ * Detect the actual image container MIME type and whether it carries animation
+ * by inspecting magic bytes and container headers rather than trusting file
+ * extensions or caller-declared headers.
+ */
+export function sniffImageMime(buf: Buffer): SniffedImageMime | null {
+  if (!buf || buf.length < 3) return null;
+  if (buf.length >= 8 && buf.subarray(0, 8).equals(PNG_MAGIC)) {
+    return { mime: 'image/png', animated: pngHasAnimationControl(buf) };
+  }
+  if (buf.length >= 12 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') {
+    return { mime: 'image/webp', animated: webpIsAnimated(buf) };
+  }
+  if (buf.length >= 6) {
+    const sig = buf.subarray(0, 6).toString('ascii');
+    if (sig === 'GIF87a' || sig === 'GIF89a') {
+      return { mime: 'image/gif', animated: gifIsAnimated(buf) };
+    }
+  }
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return { mime: 'image/jpeg', animated: false };
+  }
+  if (buf[0] === 0x42 && buf[1] === 0x4d) {
+    return { mime: 'image/bmp', animated: false };
+  }
+  if (buf.length >= 12 && buf.subarray(4, 8).toString('ascii') === 'ftyp') {
+    const boxSize = Math.min(buf.length, buf.readUInt32BE(0) || buf.length);
+    let sawAvif = false;
+    let sawAvis = false;
+    for (let i = 8; i + 4 <= boxSize; i += 4) {
+      if (i === 12) continue; // skip minor_version
+      const brand = buf.subarray(i, i + 4).toString('ascii');
+      if (brand === 'avis') sawAvis = true;
+      else if (brand === 'avif') sawAvif = true;
+    }
+    if (sawAvis) return { mime: 'image/avif', animated: true };
+    if (sawAvif) return { mime: 'image/avif', animated: false };
+  }
+  const prefix = buf.subarray(0, Math.min(buf.length, 512)).toString('utf8').trimStart().toLowerCase();
+  if (prefix.startsWith('<svg') || (prefix.startsWith('<?xml') && prefix.includes('<svg'))) {
+    return { mime: 'image/svg+xml', animated: false };
+  }
+  return null;
+}
+
+/** True when two image MIME strings refer to the same container family. */
+export function sameImageMimeFamily(a: string, b: string): boolean {
+  return normalizeMimeFamily(a) === normalizeMimeFamily(b);
+}
+
+/**
+ * Check a base64 image data URL against its decoded bytes. When the declared
+ * MIME container disagrees with the actual bytes, rewrite the prefix to the
+ * sniffed MIME type so browsers decode and animate it accurately, and return a
+ * warning describing the mismatch.
+ */
+export function normalizeImageDataUrl(dataUrl: string): { src: string; warning?: string } {
+  const trimmed = dataUrl.trim();
+  const m = /^data:(image\/[^;,]+);base64,(.+)$/is.exec(trimmed);
+  if (!m) return { src: trimmed };
+  const declared = m[1]!.toLowerCase();
+  const b64 = m[2]!;
+  const sniffed = sniffImageMime(Buffer.from(b64, 'base64'));
+  if (!sniffed || sameImageMimeFamily(declared, sniffed.mime)) {
+    return { src: trimmed };
+  }
+  return {
+    src: `data:${sniffed.mime};base64,${b64}`,
+    warning: `declared MIME "${declared}" did not match actual ${sniffed.animated ? 'animated ' : ''}${sniffed.mime} bytes; corrected to "${sniffed.mime}" so decoding and animation are preserved.`,
+  };
+}

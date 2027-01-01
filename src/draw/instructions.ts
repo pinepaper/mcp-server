@@ -28,7 +28,7 @@ export const DRAW_SAVE_SCENE = {
 } as const;
 
 export const DRAW_DESCRIPTIONS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], string>> = {
-  pinepaper_draw: 'Render a Canvas 2D drawing (scene.js default or inline code) to video (.mp4 default, .webm, .gif), still (.png, .jpg), or print PDF (.pdf) in the export folder. Defaults: output "output.mp4", 30 fps; stills render at t=0. Re-using an output name overwrites it. Returns file path, preview sheet, and diagnostics. Modes: {find:"maze"} (or wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish) for helper docs; {from:"latest"} to inspect; {from:"output.mp4", change:{"old":"new"}, output:"new.mp4"} to patch and re-render; {from:"poster.png", editable:true} to convert a still into editable scene items.',
+  pinepaper_draw: 'Render a Canvas 2D drawing (scene.js default or inline code) to video (.mp4 default, .webm, .gif), still (.png, .jpg), or print PDF (.pdf) in the export folder. Defaults: output "output.mp4", 30 fps; stills render at t=0. Re-using an output name overwrites it. Returns file path, preview sheet, and diagnostics. Modes: {find:"maze"} (or wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish, surface, studioLight) for helper docs; {from:"latest"} to inspect; {from:"output.mp4", change:{"old":"new"}, output:"new.mp4"} to patch and re-render; {from:"poster.png", editable:true} to convert a still into editable scene items.',
   pinepaper_set_toolkit: 'Load additional tools into this session only when the listed tools do not cover the request. Pass load to add domain groups, plain keywords, or individual tool names on top of the active list (for example {load:["sound"]}, or captions, chart, diagram, map, template, brand, lottie; 3d for a 3D scene with cameras and models); loaded tools persist for the rest of the session. Pass toolkit to replace the active session profile (for example {toolkit:"minimal"} for editable scene tools, or {toolkit:"draw"} to reset to the default set). Returns the updated tool list and any newly relevant instructions.',
 };
 export const DRAW_SCHEMAS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], Record<string, unknown>>> = {
@@ -44,10 +44,11 @@ export const DRAW_SCHEMAS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], Rec
       output: { type: 'string', description: 'Output filename inside the export folder; extension selects format (.mp4 default, .webm, .gif, .png, .jpg, .pdf). Overwrites if the filename already exists.' },
       from: { type: 'string', description: 'Existing rendered filename or "latest" to inspect (alone), patch (with change), or convert to editable items (with editable:true).' },
       change: { type: 'object', additionalProperties: { type: 'string' }, description: 'Used with from: map of exact text, color hex, or unique code snippet -> replacement string applied in one pass before re-rendering.' },
-      find: { type: 'string', description: 'Helper name or keyword (maze, wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish) without rendering.' },
+      find: { type: 'string', description: 'Helper name or keyword to look up without rendering.' },
       editable: { type: 'boolean', description: 'Used with from on a still image or PDF (not video): converts the picture into editable scene items and saves a project file beside it.' },
       draft: { type: 'boolean', description: 'Quick try at half size, 15 fps at most; then {from, output} with that name films it whole.' },
-      audio: { type: ['string', 'object'], description: 'Audio file path (or {file, volume, start, loop}) under the export folder to mux into video outputs.' },
+      audio: { type: ['string', 'object'], description: 'Audio file (or {file, volume, start, loop}) under export folder; only when sound/music/SFX is requested.' },
+      motionBlur: { type: ['boolean', 'number', 'object'], description: 'Blur fast moves on final video only (skipped in drafts; adaptive 12 subframes default): true, shutter 0..1, or {shutter, subframes}.' },
     },
   },
   pinepaper_set_toolkit: {
@@ -79,11 +80,11 @@ function drawingPath(): string {
 export function drawInstructions(): string {
   return `Write canvas code; PinePaper makes the film, picture or PDF. No HTML or Python.
 A vague wish ("something for my bakery")? Do not ask: make a film, picture or page and say what you assumed; leave an unknown name or number blank to fill.
-Ready made: maze, wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish.
+Ready made: maze, wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish, surface, studioLight.
 To keep it editable: pinepaper_agent_batch_execute. To change a film: pinepaper_draw {from:"latest"} first.
 1. Write ${drawingPath()}, the whole film at once, or send it as code.
  Constants, then function draw(ctx, t, {width, height, duration}) paints the WHOLE frame at t seconds, a pure function of t. ctx is Canvas 2D. Math.random only at top level (seeded).
- Photo: image("assets/photo.png") for ctx.drawImage (.width, .height). Files elsewhere (PINEPAPER_ALLOW_LOCAL_FILES=1): ${capabilityAllowed('localFiles') ? 'ON' : 'OFF'}. Stock photo/video/music: load ["media"] for pinepaper_stock_media + pinepaper_beat_cuts; audio:"..." muxes a track.
+ Photo: image("assets/photo.png") for ctx.drawImage (.width, .height). Files elsewhere (PINEPAPER_ALLOW_LOCAL_FILES=1): ${capabilityAllowed('localFiles') ? 'ON' : 'OFF'}.
 2. Call pinepaper_draw {width, height, duration, output:"output.mp4"}. A long film (>15 s): draft:true first, then one final export. The reply shows the frames: do not Read it. Fix issues in one {from:"output.mp4", change:{"exact code":"new"}, output:"output.mp4"}, no shell. Else stop: one sentence, and any note on this computer.
 Given, do not define (pts = [[x,y],..]; soft = curve through points):
  clamp(v,a=0,b=1) lerp(a,b,u) prog(t,t0,t1)=0..1 smooth(u) out(u) back(u)=overshoot wrap(v,m) rnd(a,b) TAU
@@ -91,7 +92,7 @@ Given, do not define (pts = [[x,y],..]; soft = curve through points):
  line(pts,w,color,soft) poly(pts,fill,soft,edge,edgeW) disc(x,y,r,fill,edge,edgeW) oval(x,y,rx,ry,fill,rot,edge,edgeW) box(x,y,w,h,r,fill,edge,edgeW)
  glow(x,y,r,"r,g,b",alpha) grad(x0,y0,x1,y1,c1,c2,..)=fill at(x,y,rot,scale|[sx,sy],()=>{..draw round 0,0..})
  say(text,x,y,size,color,{font,weight,italic,scale,rot,alpha,edge,edgeWidth,drop:true,dropColor,glow,align,space:px,lead:1}) x,y=middle; \\n=new line; shrinks to fit
-3D, glass, liquid, smoke, when asked: const fx = shader(\`void mainImage(out vec4 c, in vec2 p) {..}\`) at top level (GLSL ES 3.0, iTime, iResolution, your uniforms; 1 sample/pixel, no inner AA loop). In draw: fx(t, {name:value}, x=0,y=0,w=width,h=height) paints it; false = no 3D here: draw a flat version.
+3D, glass, liquid, smoke, when asked: const fx = shader(\`void mainImage(out vec4 c, in vec2 p) {..}\`) at top level (GLSL ES 3.0, iTime, iResolution, your uniforms; 1 sample/pixel, no inner AA loop). Studio light/wood/metal/leather: shader(studioLight({sdf:"map"})+...) ({find:"studioLight"}). In draw: fx(t, {name:value}, x=0,y=0,w=width,h=height) paints it; false = no 3D here: draw a flat version.
  Words ON a solid: const label = art(w, h, (ctx) => {..any 2D..}) at top level, fx(t, {label}), uniform sampler2D label (0,0 = bottom left; .a = where painted), looked up in solid's own coords.
  Product: brand across two thirds of front, facing camera last 1.5 s; 75% height. Few colours; near black/white backdrop, soft pool of light, big soft boxes reflected, thin bright rims, bevelled edges. Shoe/tool: true side outline, width along length, rounded ends. Glass: colourless, thick walls, heavy base, bright edges; liquid glows inside, flat top below shoulder. Metal: bright-to-dark bands. Filmic curve.
 Picture, coloring sheet: output .png or .pdf, no duration. Letter 816x1056, A4 794x1123, white, 40 px margins. Coloring sheet: black outlines 5 px (3 px older kids) round closed white areas, only pupils black; one large subject, outline title.

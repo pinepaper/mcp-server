@@ -682,10 +682,6 @@
       "description": "A whole film from one drawing: plain Canvas 2D code that paints every frame. Replaces what is on the canvas, exports the video and replies w"
     },
     {
-      "name": "pinepaper_stock_media",
-      "description": "License-verified stock media via official JSON APIs. action: search|download|credits. type: image|video|audio|sfx. commercial default true; writes .media/ledger.json + CREDITS.md."
-    },
-    {
       "name": "pinepaper_render_hook",
       "description": "Per-frame drawing saved as source (survives save/load). action: register {id, source \"(ctx,t,info)=>{}\", layer}|unregister|list."
     },

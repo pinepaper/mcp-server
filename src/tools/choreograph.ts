@@ -123,7 +123,11 @@ export function compileChoreography(actor: ChoreoActor, frame: ChoreoFrame, beat
   };
   const squashTo = (fy: number) => { s.fy = fy; s.fx = 1 / Math.sqrt(Math.max(fy, 0.05)); };
 
+  const wasOutOfOrder = beats.some((b, idx) => idx > 0 && (+b.at || 0) < (+beats[idx - 1].at || 0));
   const sorted = beats.map((b, i) => ({ b, i })).sort((a, z) => (+a.b.at || 0) - (+z.b.at || 0));
+  if (wasOutOfOrder) {
+    warnings.push('beats were out of chronological order and were sorted by at (' + sorted.map((e) => e.b.verb + '@' + (+e.b.at || 0) + 's').join(' → ') + '); keyframes were written in sorted order.');
+  }
   let t = 0;
   let started = false;
   if (sorted.length > 0) {

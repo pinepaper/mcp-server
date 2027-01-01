@@ -5,23 +5,21 @@
  */
 import { TOOL_TAGS } from './toolkits.js';
 
-const SOUND = ['pinepaper_sound', 'pinepaper_media', 'pinepaper_stock_media'];
+const SOUND = ['pinepaper_sound', 'pinepaper_media'];
 const BEATS = ['pinepaper_audio_beats', 'pinepaper_beat_cuts', 'pinepaper_sound'];
 const BRAND = ['pinepaper_brand_kit'];
 const CHARACTER = ['pinepaper_original_character', 'pinepaper_character', 'pinepaper_stick'];
 const TEXT = ['pinepaper_text_style', 'pinepaper_text_effect'];
-const PICTURE = ['import', 'image_processing', 'pinepaper_stock_media'];
+const PICTURE = ['import', 'image_processing'];
 const WORLD = ['pinepaper_world3d', 'pinepaper_relight'];
 const SCREEN = ['pinepaper_ui_kit'];
-const VIDEO = ['pinepaper_media', 'pinepaper_stock_media', 'pinepaper_video_to_animation'];
-const STOCK = ['pinepaper_stock_media', 'pinepaper_media', 'pinepaper_audio_beats', 'pinepaper_beat_cuts'];
+const VIDEO = ['pinepaper_media', 'pinepaper_video_to_animation'];
 const LOOK = ['pinepaper_look', 'pinepaper_styled_scene', 'pinepaper_design_medium'];
 const PLACE_AUDIO = ['pinepaper_media', 'captions'];
 
 /** Everyday words, each with the groups or tools it opens. Written with _ for a space or a hyphen, without a plural s. */
 export const LOAD_WORDS: Readonly<Record<string, readonly string[]>> = {
   sound: SOUND, music: SOUND, audio: SOUND, sfx: SOUND, sound_effect: SOUND, song: SOUND, beat: BEATS,
-  stock: STOCK, b_roll: STOCK, broll: STOCK,
   voice: PLACE_AUDIO, voiceover: PLACE_AUDIO, voice_over: PLACE_AUDIO, narration: PLACE_AUDIO, speech: PLACE_AUDIO,
   subtitle: ['captions'], caption: ['captions'], lottie: ['pinepaper_interchange'], glb: ['pinepaper_interchange'],
   chart: ['dataviz'], graph: ['dataviz'], data: ['dataviz'], brand: BRAND, logo: [...BRAND, 'pinepaper_import_svg'],

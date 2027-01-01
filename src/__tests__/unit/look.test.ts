@@ -28,4 +28,37 @@ describe('pinepaper_look', () => {
     expect(r).toMatchObject({ success: false, known: ['8-bit', 'blueprint'] });
     expect((await run({ action: 'list' }, {})).error).toContain('older than this tool');
   });
+  it('discloses when applying a look replaces an existing active look on the same target', async () => {
+    const replacing = await run(
+      { action: 'apply', look: 'woodcut', target: 'scene' },
+      { ...studio('faithful'), getLook: () => ({ id: '8-bit' }) },
+    );
+    expect(replacing.replacedLook).toBe('8-bit');
+    expect(replacing.warnings.some((w: string) => w.includes('single slot') && w.includes('"8-bit"') && w.includes('"woodcut"'))).toBe(true);
+
+    const replacingString = await run(
+      { action: 'apply', look: 'woodcut', target: 'item_1' },
+      { ...studio('faithful'), getLook: () => 'blueprint' },
+    );
+    expect(replacingString.replacedLook).toBe('blueprint');
+    expect(replacingString.warnings.some((w: string) => w.includes('"blueprint"') && w.includes('"woodcut"'))).toBe(true);
+
+    const reapplying = await run(
+      { action: 'apply', look: 'woodcut', target: 'scene' },
+      { ...studio('faithful'), getLook: () => ({ id: 'woodcut' }) },
+    );
+    expect(reapplying.replacedLook).toBe('woodcut');
+    expect(reapplying.warnings.some((w: string) => w.includes('re-applying replaced'))).toBe(true);
+
+    const fresh = await run(
+      { action: 'apply', look: 'woodcut', target: 'scene' },
+      { ...studio('faithful'), getLook: () => null },
+    );
+    expect(fresh.replacedLook).toBeUndefined();
+    expect(fresh.warnings).toEqual([]);
+
+    const noGetter = await run({ action: 'apply', look: 'woodcut' }, studio('faithful'));
+    expect(noGetter.replacedLook).toBeUndefined();
+    expect(noGetter.warnings).toEqual([]);
+  });
 });

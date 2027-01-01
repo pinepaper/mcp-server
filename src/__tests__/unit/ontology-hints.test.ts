@@ -117,6 +117,8 @@ describe('vocabularyHintForPath', () => {
       'generatorName',
       'effectType',
       'shapeType',
+      'easing',
+      'distributeEase',
     ]);
   });
 });

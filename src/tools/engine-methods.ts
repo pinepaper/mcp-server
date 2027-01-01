@@ -400,6 +400,7 @@ export const OPTIONAL_ENGINE_METHODS: readonly string[] = [
   'getDPI',
   'getImagePlayback',
   'getInterpolatedState',
+  'getLook',
   'getPattern',
   'getRelations',
   'getRelight',
