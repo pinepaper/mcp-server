@@ -512,6 +512,9 @@ function loadedNames(load: readonly string[]): Set<string> {
   return out;
 }
 
+/** Empty a scene, look at it, and the full text about a tool: what loaded tools need beside the drawing set. */
+const BESIDE_A_DRAWING: ReadonlySet<string> = new Set(['pinepaper_clear_canvas', 'pinepaper_browser_screenshot', 'pinepaper_refresh_page', 'pinepaper_tool_guide']);
+
 /**
  * Filter tools based on a toolkit profile.
  * Returns only the tools whose names appear in the selected profile's tag groups.
@@ -520,11 +523,12 @@ function loadedNames(load: readonly string[]): Set<string> {
  * listed too. Cached per tools array, so a tools/list costs the closure once.
  */
 export function getToolsForToolkit<T extends Tool>(tools: T[], profile: ToolkitProfile, load: readonly string[] = []): T[] {
-  // A session that starts on `draw` and loads something wants the scene tools those work with, so the minimal set comes along:
-  // a skill or a prompt that says only what to load finds the batch and the export listed too.
+  // A session that starts on `draw` has the batch and the export already. What it loads comes with the few tools a scene needs
+  // beside those, not the whole minimal set: one word asked for is a handful of tools to read, and the rest load by name.
   if (profile === 'draw' && load.length) {
-    const scene = getToolsForToolkit(tools, 'minimal', load), listed = new Set(scene.map((t) => t.name));
-    return [...toolsForProfile(tools, 'draw', []).filter((t) => !listed.has(t.name)), ...scene];
+    const own = toolsForProfile(tools, 'draw', []), listed = new Set(own.map((t) => t.name)), named = new Set(loadedNames(load));
+    const spare = new Set(getToolsForToolkit(tools, 'minimal').map((t) => t.name).filter((n) => !named.has(n) && !BESIDE_A_DRAWING.has(n)));
+    return [...own, ...getToolsForToolkit(tools, 'minimal', load).filter((t) => !listed.has(t.name) && !spare.has(t.name))];
   }
   let picked = toolsForProfile(tools, profile, load);
   // Hide cloud-only tools unless PINEPAPER_API_KEY (or PINEPAPER_SHOW_CLOUD_TOOLS=1) is set.

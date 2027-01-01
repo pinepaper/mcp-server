@@ -10976,8 +10976,8 @@ function trimCompactSchemaDesc(text: string, max = MAX_COMPACT_SCHEMA_DESC): str
   return (space > 20 ? cut.slice(0, space) : cut).trim() + '…';
 }
 
-function compactSchemaNode(node: unknown, mode: 'compact' | 'minimal', depth = 0): unknown {
-  if (Array.isArray(node)) return node.map((item) => compactSchemaNode(item, mode, depth));
+function compactSchemaNode(node: unknown, mode: 'compact' | 'minimal', depth = 0, max = MAX_COMPACT_SCHEMA_DESC): unknown {
+  if (Array.isArray(node)) return node.map((item) => compactSchemaNode(item, mode, depth, max));
   if (!node || typeof node !== 'object') return node;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
@@ -10987,14 +10987,14 @@ function compactSchemaNode(node: unknown, mode: 'compact' | 'minimal', depth = 0
       // take degrees, a duration in seconds, a 0-1 amount. Such a description is kept, whole when a cut would lose it.
       const unit = COMPACT_UNIT_WORD.test(v);
       if (depth > 2 && !unit) continue;
-      let trimmed = trimCompactSchemaDesc(v);
+      let trimmed = trimCompactSchemaDesc(v, max);
       if (unit && !COMPACT_UNIT_WORD.test(trimmed)) {
-        const longer = trimCompactSchemaDesc(v, 72);
+        const longer = trimCompactSchemaDesc(v, Math.max(72, max));
         trimmed = COMPACT_UNIT_WORD.test(longer) ? longer : v;
       }
       out[k] = trimmed;
     } else {
-      out[k] = compactSchemaNode(v, mode, depth + 1);
+      out[k] = compactSchemaNode(v, mode, depth + 1, max);
     }
   }
   return out;
@@ -11042,4 +11042,17 @@ export function getToolsForVerbosity(verbosity: ToolVerbosity): Tool[] {
   }) as Tool[];
   verbosityToolsCache.set(verbosity, built);
   return built;
+}
+
+/** A tool someone asked for by name is about to be used, so its arguments are told in whole sentences. */
+const MAX_LOADED_SCHEMA_DESC = 160;
+const loadedTools = new Map<string, Tool>();
+export function asLoaded(tool: Tool): Tool {
+  let whole = loadedTools.get(tool.name);
+  if (!whole) {
+    const full = getToolByName(tool.name);
+    whole = full ? { ...tool, inputSchema: compactSchemaNode(full.inputSchema, 'compact', 0, MAX_LOADED_SCHEMA_DESC) as Tool['inputSchema'] } : tool;
+    loadedTools.set(tool.name, whole);
+  }
+  return whole;
 }

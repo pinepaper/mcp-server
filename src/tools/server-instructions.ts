@@ -73,3 +73,11 @@ export function serverInstructions(toolkit: ToolkitProfile, loaded: readonly str
   if (toolkit === 'minimal') return `${securityBoundaryNotice()}\n\n${designText(helpersDir(), loaded)}`;
   return `${securityBoundaryNotice()}\n\n${BY_TOOLKIT[toolkit] ?? GENERAL_INSTRUCTIONS}`;
 }
+
+/** How tools loaded beside the drawing ones are used with them. The way of working told at the start stays the only one. */
+export function besideDrawing(added: readonly string[]): string {
+  const sound = added.includes('pinepaper_sound');
+  return `Everything you were told about drawing still holds. A drawing is a file of its own; these tools work on the open scene instead.
+Mostly what a loaded tool makes (a map, a chart, a diagram): build it in the scene. Size the page first (set_canvas_size in pinepaper_agent_batch_execute), call the tool, add the rest with pinepaper_agent_batch_execute (no clearCanvas), look once with pinepaper_browser_screenshot, then pinepaper_agent_export.
+Anything else: draw it with pinepaper_draw.${sound ? '\nMusic or an effect for a film you draw: pinepaper_sound sequence (or create) places the sounds, render_soundtrack saves them as one file, and pinepaper_draw takes that file as audio.' : ''}`;
+}
