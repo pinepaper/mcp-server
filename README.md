@@ -4,6 +4,7 @@
 
 [![npm version](https://badge.fury.io/js/%40pinepaper.studio%2Fmcp-server.svg)](https://www.npmjs.com/package/@pinepaper.studio/mcp-server)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![PinePaper MCP server](https://glama.ai/mcp/servers/pinepaper/mcp-server/badges/score.svg)](https://glama.ai/mcp/servers/pinepaper/mcp-server)
 
 **English** · [简体中文](docs/i18n/README.zh-CN.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Español](docs/i18n/README.es.md) · [Português (BR)](docs/i18n/README.pt-BR.md) · [Français](docs/i18n/README.fr.md) · [Deutsch](docs/i18n/README.de.md) · [हिन्दी](docs/i18n/README.hi.md)
 
@@ -357,6 +358,10 @@ provide an FFmpeg build. [When you might want your own](docs/REFERENCE.md#ffmpeg
 - **[PinePaper docs](https://pinepaper.studio/docs?utm_source=github&utm_medium=readme&utm_campaign=more)** and the [Studio API](https://pinepaper.studio/api/)
 - **[Claude plugin and skills](https://github.com/pinepaper/pinepaper-claude-marketplace)**
 - **[Contributing](CONTRIBUTING.md)**
+
+## PinePaper on Glama
+
+The [Glama listing](https://glama.ai/mcp/servers/pinepaper/mcp-server) shows this server's tools and its quality grade, so you can look it over before you install it.
 
 ## Support PinePaper
 
