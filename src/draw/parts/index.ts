@@ -540,8 +540,8 @@ return (pts, base, o = {}) => {
   },
   {
     name: 'studioLight', takes: '', makes: 'light and surfaces for a 3D shader: a large soft light, a coloured edge light, soft shadows, glaze, metal, and wood grain, brushed metal or leather', words: '3d glsl shader light lighting studio softbox pbr raymarch raymarching shadow ao occlusion clearcoat glaze lacquer glass metal steel chrome brushed wood grain timber leather texture ceramic specular reflection rim fresnel filmic tone',
-    call: 'studioLight({key,rim,rimColor,sdf:"map"|"map.x"})+GLSL. studioShade(p,n,v,b,r[,m,coat]), studioTone(c), studioEnv(ray,r). q: studioWood(q,a,b), studioBrushed(q,b), studioPebble(q,b), studioBump(p,n,w,.006)',
-    example: 'shader(studioLight({sdf:"map"})+`float map(vec3 p){return length(p)-.5;}void mainImage(out vec4 c,in vec2 p){vec3 o=vec3(0,0,2),r=normalize(vec3((p-.5*iResolution.xy)/iResolution.y,-1.5));float t=0.;for(int i=0;i<48;i++){float d=map(o+r*t);if(d<.001)break;t+=d;}vec3 h=o+r*t;vec4 w=studioWood(h,vec3(.56,.37,.22),vec3(.24,.13,.07));c=vec4(studioTone(studioShade(h,studioBump(h,normalize(h),w.w,.006),-r,w.rgb,.38)),1.);}`)',
+    call: 'studioLight({key:[x,y,z], rim:[x,y,z], rimColor:[r,g,b], rimPower:1.35, sdf:"map"}) + your GLSL. Linear colours. studioShade(p,n,v,base,rough[,metal,coat]), then studioTone(c); studioEnv(ray,rough) for glass. q turns with the thing: vec4 studioWood(q,pale,dark), studioBrushed(q,base), studioPebble(q,base): .rgb, .w height for n=studioBump(p,n,w,.006)',
+    example: 'shader(studioLight()+"float map(vec3 p){..} void mainImage(..){..c=vec4(studioTone(studioShade(p,n,-rd,base,.3,0.,.9)),1.);}")',
     source: `const norm3 = (v, fb) => {
   const a = Array.isArray(v) && v.length >= 3 ? v.slice(0, 3).map(Number) : fb;
   const len = Math.hypot(a[0], a[1], a[2]);

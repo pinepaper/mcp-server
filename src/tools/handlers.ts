@@ -225,12 +225,11 @@ import { draftOf, DRAWING_SHOWN_LIMIT, filmsKept, formatOf, gather, isStill, LAT
 import { pdfOfPicture } from '../draw/page.js';
 import { OPEN_SCENE_CODE } from '../draw/open-scene.js';
 import { brandOf, changeDrawing, drawingAlone, keptPath, keptText, madeAs, picturesNamed, previousPath, usesBrand, wordsAndColours } from '../draw/source.js';
-import { detectSceneCuts, pacingFaults, readWords, visibleWords, visualFaults, wordFaults } from '../draw/words.js';
-import { buildReviewPlan, fastestMoment, REVIEW_CHECK_NOTE } from '../draw/review.js';
+import { pacingFaults, readWords, visibleWords, visualFaults, wordFaults } from '../draw/words.js';
 import { designOfScene, recordDesign, recordsOn } from '../ontology/designs.js';
 import { CAPTURE_GRAPH_CODE } from '../ontology/live-graph.js';
 import { deviceNotes, DRAWN_MP4_QUALITY, HOSTED_CHOICE, renderDisciplineNote, tooSlow, type Graphics } from '../draw/limits.js';
-import { buildDrawingReviewCode, DEFAULT_BLUR_COPIES, DRAW_STAGE_KEY, DRAWING_DONE_CODE, DRAWING_LOOK_CODE, DRAWING_REPORT_CODE, DRAWING_WORDS_CODE, installDrawingCode, START_LIMIT_MS } from '../draw/sandbox.js';
+import { DRAW_STAGE_KEY, DRAWING_DONE_CODE, DRAWING_LOOK_CODE, DRAWING_REPORT_CODE, DRAWING_WORDS_CODE, installDrawingCode, MOST_BLUR_COPIES, START_LIMIT_MS } from '../draw/sandbox.js';
 import { exportParallelSegments } from './parallel-segment-export.js';
 import { withPicturesOut } from './reply-pictures.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep, bytesForSave } from './export-file-check.js';
@@ -4525,10 +4524,10 @@ async function handleToolCallInner(
         if (input.motionBlur && still) return refuse('motionBlur is for a video output (.mp4, .webm, .gif), not a still image or PDF.');
         const normalizeMotionBlur = (mb: typeof input.motionBlur): { shutter: number; subframes: number } | undefined => {
           if (mb === undefined || mb === false) return undefined;
-          if (mb === true) return { shutter: 0.5, subframes: DEFAULT_BLUR_COPIES };
-          if (typeof mb === 'number') return mb > 0 ? { shutter: mb, subframes: DEFAULT_BLUR_COPIES } : undefined;
+          if (mb === true) return { shutter: 0.5, subframes: MOST_BLUR_COPIES };
+          if (typeof mb === 'number') return mb > 0 ? { shutter: mb, subframes: MOST_BLUR_COPIES } : undefined;
           const shutter = mb.shutter ?? 0.5;
-          const subframes = mb.subframes ?? DEFAULT_BLUR_COPIES;
+          const subframes = mb.subframes ?? MOST_BLUR_COPIES;
           return shutter > 0 && subframes > 1 ? { shutter, subframes } : undefined;
         };
         const motionBlurCfg = input.motionBlur === undefined ? was.motionBlur : normalizeMotionBlur(input.motionBlur);
@@ -4544,8 +4543,6 @@ async function handleToolCallInner(
         }
         // A draft is smaller and has fewer frames. What is kept beside it is the whole film's measure, so the next one can be whole.
         const draft = input.draft ? draftOf(width, height, wholeFps) : null, fps = draft?.fps ?? wholeFps;
-        // Drafts check layout and timing; skip multi-subframe motion blur until the final export.
-        const activeMotionBlur = draft ? undefined : motionBlurCfg;
         // It empties the canvas, so not while a background export is encoding there.
         const busy = getBackgroundExportRegistry().busy();
         if (busy) return studioPageBusyRefusal(busy, toolName, 'This drawing');
@@ -4592,7 +4589,7 @@ async function handleToolCallInner(
           let uploadedAudio = false;
           let uploadedAudioId: string | null = null;
           try {
-            const spec = { width, height, duration, fps, scale, still, ...(activeMotionBlur ? { motionBlur: activeMotionBlur } : {}) };
+            const spec = { width, height, duration, fps, scale, still, ...(motionBlurCfg ? { motionBlur: motionBlurCfg } : {}) };
             const made = replyResult(await executeOrGenerate(installDrawingCode(spec), 'Drawing', options, toolName, { [DRAW_STAGE_KEY]: stage }));
             if (made.success !== true) return refuse(String(made.error ?? 'the drawing could not be run'), ErrorCodes.EXECUTION_ERROR);
             if (audioPath && audioCfg) {
@@ -4605,7 +4602,7 @@ async function handleToolCallInner(
                 : typeof audRes.mediaId === 'string' ? audRes.mediaId
                 : typeof audRes.id === 'string' ? audRes.id : null;
             }
-            const graphics = made.graphics as Graphics | undefined, slow = still ? null : tooSlow(Number(made.msPerFrame) || 0, Math.round(duration * fps), graphics, !!activeMotionBlur);
+            const graphics = made.graphics as Graphics | undefined, slow = still ? null : tooSlow(Number(made.msPerFrame) || 0, Math.round(duration * fps), graphics, !!motionBlurCfg);
             if (slow) return refuse(slow, ErrorCodes.EXECUTION_ERROR);
             const began = Date.now();
             const filmed = await handleToolCall('pinepaper_agent_export', still ? { platform: 'auto', format: format === 'pdf' ? 'jpg' : format, quality: 'high', time: 0, outputPath: format === 'pdf' ? `${output}.page.jpg` : output } : { format, fps, duration, outputPath: output, contactSheet: true, parallel: 1, ...(format === 'mp4' ? { quantizer: DRAWN_MP4_QUALITY } : {}) }, { ...options, saveToFile: true, noRecord: true });
@@ -4620,14 +4617,6 @@ async function handleToolCallInner(
             const wordsToCheck = wordFaults(written, { width, height, duration, fps, still });
             const visualChecks = visualFaults(written, { width, height, duration, fps, still });
             const pacingNotes = pacingFaults(written.holds, { duration, still });
-            const cuts = still ? [] : detectSceneCuts(written.diffs, duration);
-            const reviewPlan = still ? null : buildReviewPlan(duration, fps, cuts, activeMotionBlur ? fastestMoment(written.diffs, cuts) : null);
-            const reviewRes = reviewPlan
-              ? replyResult(await executeOrGenerate(buildDrawingReviewCode(reviewPlan), 'Review frames', options, toolName).catch(() => errorResult(ErrorCodes.EXECUTION_ERROR, 'no review')))
-              : null;
-            const reviewImages = reviewRes && reviewRes.success === true && Array.isArray(reviewRes.images)
-              ? (reviewRes.images as Array<{ label?: string; kind?: string; time?: number; jpeg?: string; width?: number; height?: number }>).filter((im) => typeof im.jpeg === 'string' && im.jpeg.length > 0)
-              : [];
             const sc = { ...(filmed.structuredContent ?? {}) } as Record<string, unknown>;
             // A page is the picture at its true size on paper; the studio's own PDF would be as large as its pixels.
             if (format === 'pdf') {
@@ -4678,28 +4667,18 @@ async function handleToolCallInner(
               ...(replaces ? [`The drawing before is in ${basename(previousPath(String(sc.filePath)))}.`] : []),
               ...(saved ? [] : ['Its drawing could not be kept beside it, so this film cannot be changed later.']),
             ];
-            const reviewMeta = reviewPlan
-              ? {
-                pass: input.from && !draft ? 'verify' : 'first',
-                cuts,
-                frames: reviewImages.map((im) => ({ label: im.label, kind: im.kind, time: im.time, width: im.width, height: im.height })),
-                check: REVIEW_CHECK_NOTE,
-              }
-              : undefined;
             const reply = {
               success: true, filePath: sc.filePath, width, height, ...(still ? {} : { fps, duration }), renderSeconds, ...(audioPath ? { audio: basename(audioPath) } : {}), ...(sc.sound !== undefined ? { sound: sc.sound } : {}),
-              ...(activeMotionBlur ? { motionBlur: activeMotionBlur } : {}),
+              ...(motionBlurCfg ? { motionBlur: motionBlurCfg } : {}),
               ...(graphics?.asked ? { graphics: { mode: !graphics.ok ? 'none' : graphics.soft ? 'software' : 'gpu', ...(graphics.scaled ? { scaled: true } : {}), msPerFrame: Number(made.msPerFrame) || 0 } } : {}),
               ...(saved ? { drawing: kept, editByHand: `pinepaper-mcp preview ${JSON.stringify(basename(String(sc.filePath)))}` } : {}), ...(changed ? { changed } : {}), ...(brand?.name ? { brand: brand.name } : {}), ...(wordsToCheck.length ? { wordsToCheck } : {}),
               ...(visualChecks.length ? { visualChecks } : {}),
               ...(wordsShown.length ? { wordsShown } : {}),
               ...(pacingNotes.length ? { pacingNotes } : {}),
-              ...(reviewMeta ? { review: reviewMeta } : {}),
               ...(missing.length ? { fontsNotFound: missing } : {}), ...(notes.length ? { note: notes.join(' ') } : {}),
               ...(draft ? { draft: true, width: draft.width, height: draft.height } : {}),
             };
-            const reviewContent = reviewImages.map((im) => ({ type: 'image' as const, data: im.jpeg!, mimeType: 'image/jpeg' }));
-            return { content: [{ type: 'text', text: JSON.stringify(reply) }, ...(still && typeof report.jpeg === 'string' ? [{ type: 'image' as const, data: report.jpeg, mimeType: 'image/jpeg' }] : [...(filmed.content ?? []).filter((c) => c.type === 'image'), ...reviewContent])], structuredContent: reply };
+            return { content: [{ type: 'text', text: JSON.stringify(reply) }, ...(still && typeof report.jpeg === 'string' ? [{ type: 'image' as const, data: report.jpeg, mimeType: 'image/jpeg' }] : (filmed.content ?? []).filter((c) => c.type === 'image'))], structuredContent: reply };
           } finally {
             if (uploadedAudio) {
               if (uploadedAudioId) {

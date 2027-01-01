@@ -15,7 +15,6 @@ import { partsSource, partsUsed } from './parts/index.js';
 import { RECORD_SOURCE } from './editable.js';
 import { MOVED_SOURCE } from './moved.js';
 import { NOTES_A_SECOND, WORDS_SOURCE } from './words.js';
-import type { ReviewPlan } from './review.js';
 import { jsLiteral } from '../utils/js-literal.js';
 
 /** The hook the drawing is shown through, and the key its film lives under in the page. */
@@ -24,12 +23,10 @@ export const DRAW_HOOK_ID = 'pinepaper_draw';
 export const FRAME_LIMIT_MS = 5000;
 /** The most moments one blurred frame is made of. */
 export const MOST_BLUR_COPIES = 32;
-/** Default upper bound on adaptive subframes when caller does not specify subframes. */
-export const DEFAULT_BLUR_COPIES = 12;
 /** A difference of colour, 0 to 255, that shows between two averages, and the share of a picture that may still have it. */
 const BLUR_STEP_SEEN = 14, BLUR_SHARE_SEEN = .0003;
 /** A frame that took this long gets no further copies: twice as long again must stay under FRAME_LIMIT_MS. */
-const BLUR_PATIENCE_MS = 1500, DEFAULT_BLUR_PATIENCE_MS = 350;
+const BLUR_PATIENCE_MS = 1500;
 /** How long one SVG picture may take to decode before failing. */
 export const SVG_LIMIT_MS = 5000;
 /** How long reading the drawing in and trying its thirteen moments may take together. */
@@ -121,7 +118,6 @@ const apart = (a, b) => {
 };
 function blurred(m, mb) {
   const most = RealMath.max(2, RealMath.min(MOST_COPIES, RealMath.round(mb.subframes))), fixed = most <= 8;
-  const patience = most > 16 ? ${BLUR_PATIENCE_MS} : ${DEFAULT_BLUR_PATIENCE_MS};
   const win = mb.shutter / frame.fps, began = performance.now();
   const seedState = (RealMath.imul(RealMath.round(m.t * frame.fps) + 1, 0x85ebca6b) ^ 0x9e3779b9) | 0;
   // The words are noted on the copy nearest the frame's own moment, before a later copy is drawn.
@@ -154,7 +150,7 @@ function blurred(m, mb) {
     if (change === null) break;
     sum.x.globalAlpha = .5; sum.x.drawImage(more.c, 0, 0); sum.x.globalAlpha = 1;
     // Enough when it no longer shows, or when the next set, as long as all of these, would keep the film waiting.
-    if ((n >= 2 && change < ${BLUR_SHARE_SEEN}) || performance.now() - began > patience) break;
+    if ((n >= 2 && change < ${BLUR_SHARE_SEEN}) || performance.now() - began > ${BLUR_PATIENCE_MS}) break;
   }
   return sum.c.transferToImageBitmap();
 }
@@ -340,70 +336,6 @@ export const DRAWING_LOOK_CODE = `(function() {
   const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
   return { success: true, jpeg: c.toDataURL('image/jpeg', .8).split(',')[1] };
 })();`;
-/** Page code: render multi-scale review frames (key frames, 1 five-frame cut strip, phone-size preview). */
-export function buildDrawingReviewCode(plan: ReviewPlan): string {
-  return `(async function() {
-  const d = window.__ppDrawing;
-  const plan = ${jsLiteral(plan)};
-  if (!d || d.error) return { success: false, error: (d && d.error) || 'the drawing is no longer loaded' };
-  const images = [];
-  // Without the film's motion blur, so that edges can be judged; the one frame that is there to judge the blur has it.
-  const grab = async (t, blur) => {
-    const r = await d.ask({ do: 'frame', t, film: false, review: !blur }, ${FRAME_LIMIT_MS});
-    return r && r.ok && r.bitmap ? r.bitmap : null;
-  };
-  const renderScaled = (b, maxLong, quality) => {
-    const k = Math.min(1, maxLong / Math.max(b.width, b.height));
-    const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(b.width * k)); c.height = Math.max(1, Math.round(b.height * k));
-    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
-    x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
-    return { jpeg: c.toDataURL('image/jpeg', quality).split(',')[1], width: c.width, height: c.height };
-  };
-  for (const kf of plan.keyFrames) {
-    const b = await grab(kf.time, kf.blur === true);
-    if (!b) continue;
-    try {
-      const img = renderScaled(b, 960, 0.82);
-      images.push({ label: 'frame_' + kf.label + '_' + kf.time + 's', kind: 'keyframe', time: kf.time, ...img });
-    } finally { b.close(); }
-  }
-  for (const strip of plan.strips) {
-    const tileW = 240, tiles = [];
-    for (const t of strip.times) {
-      const b = await grab(t);
-      if (b) tiles.push({ b, t });
-    }
-    if (!tiles.length) continue;
-    const aspect = tiles[0].b.height / Math.max(1, tiles[0].b.width);
-    const tileH = Math.max(1, Math.round(tileW * aspect));
-    const c = document.createElement('canvas');
-    c.width = tileW * tiles.length; c.height = tileH;
-    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
-    x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height);
-    tiles.forEach((entry, i) => {
-      try {
-        x.drawImage(entry.b, i * tileW, 0, tileW, tileH);
-        x.fillStyle = 'rgba(0,0,0,0.65)'; x.fillRect(i * tileW + 4, 4, 62, 18);
-        x.fillStyle = '#fff'; x.font = '11px monospace'; x.fillText(entry.t.toFixed(2) + 's', i * tileW + 8, 17);
-      } finally { entry.b.close(); }
-    });
-    images.push({ label: 'strip_cut_' + strip.cut + 's', kind: 'strip', time: strip.cut, jpeg: c.toDataURL('image/jpeg', 0.80).split(',')[1], width: c.width, height: c.height });
-  }
-  const pb = await grab(plan.phoneTime);
-  if (pb) {
-    try {
-      const k = Math.min(1, 320 / Math.max(1, pb.width));
-      const c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round(pb.width * k)); c.height = Math.max(1, Math.round(pb.height * k));
-      const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
-      x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.drawImage(pb, 0, 0, c.width, c.height);
-      images.push({ label: 'phone_' + plan.phoneTime + 's', kind: 'phone', time: plan.phoneTime, jpeg: c.toDataURL('image/jpeg', 0.82).split(',')[1], width: c.width, height: c.height });
-    } finally { pb.close(); }
-  }
-  return { success: true, images };
-})();`;
-}
 /** Page code that takes the drawing and everything it put in the page away again. */
 export const DRAWING_DONE_CODE = `(function() {
   if (window.__ppDrawWaits) window.__ppDrawWaits();
