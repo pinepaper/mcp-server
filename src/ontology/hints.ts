@@ -22,6 +22,8 @@ import {
   LinePropertiesSchema,
   ArcPropertiesSchema,
   BaseVisualPropertiesSchema,
+  KEYFRAME_EASINGS,
+  DISTRIBUTE_EASINGS,
 } from '../types/schemas.js';
 import { ITEM_TYPE_MAP, RELATION_TYPE_MAP, DIAGRAM_SHAPE_MAP } from './vocabulary.js';
 import { CREATE_APPLIED_KEYS, CREATE_KNOWN_KEYS } from '../tools/create-known-keys.js';
@@ -32,11 +34,13 @@ import { ANIMATION_TYPES, RELATION_PARAM_KEYS, RELATION_LOOP_PARAMS } from '../t
  * Path segments from Zod errors are matched against these keys.
  */
 const VOCABULARY_FIELDS: Record<string, { values: readonly string[]; ppMap?: Record<string, string>; label: string }> = {
-  itemType:      { values: ItemTypeSchema.options, ppMap: ITEM_TYPE_MAP, label: 'item type' },
-  relationType:  { values: RelationTypeSchema.options, ppMap: RELATION_TYPE_MAP, label: 'relation type' },
-  generatorName: { values: GeneratorNameSchema.options, label: 'generator name' },
-  effectType:    { values: EffectTypeSchema.options, label: 'effect type' },
-  shapeType:     { values: Object.keys(DIAGRAM_SHAPE_MAP), ppMap: DIAGRAM_SHAPE_MAP, label: 'diagram shape type' },
+  itemType:       { values: ItemTypeSchema.options, ppMap: ITEM_TYPE_MAP, label: 'item type' },
+  relationType:   { values: RelationTypeSchema.options, ppMap: RELATION_TYPE_MAP, label: 'relation type' },
+  generatorName:  { values: GeneratorNameSchema.options, label: 'generator name' },
+  effectType:     { values: EffectTypeSchema.options, label: 'effect type' },
+  shapeType:      { values: Object.keys(DIAGRAM_SHAPE_MAP), ppMap: DIAGRAM_SHAPE_MAP, label: 'diagram shape type' },
+  easing:         { values: KEYFRAME_EASINGS, label: 'easing function' },
+  distributeEase: { values: DISTRIBUTE_EASINGS, label: 'stagger distribution easing' },
 };
 
 /** Classic Levenshtein edit distance. */
@@ -99,6 +103,9 @@ export function vocabularyHintForPath(path: string, received: unknown): Vocabula
   const suggestion = typeof received === 'string' ? suggestTypo(received, spec.values) : null;
   const ppType = suggestion && spec.ppMap ? spec.ppMap[suggestion] : undefined;
   const queryKind = field === 'relationType' ? 'list_edges' : field === 'generatorName' ? 'list_generators' : field === 'effectType' ? 'list_effects' : 'list_types';
+  const reference = field === 'easing' || field === 'distributeEase'
+    ? 'pinepaper_tool_guide { tool: "pinepaper_keyframe_animate" }'
+    : `pinepaper_query_ontology { query: "${queryKind}" }`;
   return {
     field,
     label: spec.label,
@@ -106,7 +113,7 @@ export function vocabularyHintForPath(path: string, received: unknown): Vocabula
     received,
     suggestion,
     ppType,
-    reference: `pinepaper_query_ontology { query: "${queryKind}" }`,
+    reference,
   };
 }
 

@@ -162,7 +162,7 @@ Los archivos terminados se guardan en `~/Downloads/PinePaper`.
 
 **Lo normal es un dibujo.** El asistente escribe un dibujo y recibe un vídeo, una imagen o una página. El dibujo se guarda al lado, por ejemplo como `output.mp4.draw.js`, así que después se pueden cambiar palabras y colores sin dibujar de nuevo. Una imagen o una página también se puede convertir después en una escena editable: pídelo, o pulsa «Make editable» en el editor.
 
-**Una escena editable** está hecha de elementos separados que puedes mover, cambiar de estilo, enlazar y abrir en PinePaper Studio. Nombra PinePaper y di qué quieres, por ejemplo un SVG animado, un archivo Lottie, un diagrama de flujo o un mapa. El servidor ofrece **190 herramientas** en total y solo se cargan las que necesita cada tarea. Para empezar siempre así, define `PINEPAPER_TOOLKIT=minimal`.
+**Una escena editable** está hecha de elementos separados que puedes mover, cambiar de estilo, enlazar y abrir en PinePaper Studio. Nombra PinePaper y di qué quieres, por ejemplo un SVG animado, un archivo Lottie, un diagrama de flujo o un mapa. El servidor ofrece **189 herramientas** en total y solo se cargan las que necesita cada tarea. Para empezar siempre así, define `PINEPAPER_TOOLKIT=minimal`.
 
 ## ¿Funcionará en mi ordenador?
 

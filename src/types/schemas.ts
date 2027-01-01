@@ -182,7 +182,13 @@ export const EASING_DESCRIPTIONS: Record<(typeof KEYFRAME_EASINGS)[number], stri
   easeInOutCirc: 'Circular slow start and end',
 };
 
-export const EasingSchema = z.enum(KEYFRAME_EASINGS).describe('Easing function for animation');
+export const EASING_ERROR = `is not an easing. Use one of: ${KEYFRAME_EASINGS.join(', ')}.`;
+export const DISTRIBUTE_EASINGS = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'easeInCubic', 'easeOutCubic'] as const;
+export const GROUP_MORPH_EASINGS = ['linear', 'easeIn', 'easeOut', 'easeInOut'] as const;
+export const DIRECTOR_EASINGS = ['smooth', 'linear', 'settle', 'snap'] as const;
+export const EasingSchema = z.enum(KEYFRAME_EASINGS, {
+  error: (iss) => `${iss.input === undefined ? 'easing' : JSON.stringify(iss.input)} ${EASING_ERROR}`,
+}).describe('Easing function for animation');
 
 /**
  * A keyframe's easing: a name from the table, or a custom cubic Bézier
@@ -658,7 +664,9 @@ export const StaggeredWithParamsSchema = z.object({
   amount: z.number().optional().describe('Total seconds for the WHOLE sequence, split among the items. Overrides stagger.'),
   grid: z.string().optional().describe('Rows and columns as "rows,cols" (or "auto") for a 2D stagger. Requires count.'),
   axis: z.enum(['x', 'y']).optional().describe('Restrict a grid stagger to one axis.'),
-  distributeEase: z.enum(['linear', 'easeIn', 'easeOut', 'easeInOut', 'easeInCubic', 'easeOutCubic']).optional().default('linear')
+  distributeEase: z.enum(DISTRIBUTE_EASINGS, {
+    error: (iss) => `${iss.input === undefined ? 'distributeEase' : JSON.stringify(iss.input)} is not a valid stagger distribution easing. Use one of: ${DISTRIBUTE_EASINGS.join(', ')}.`,
+  }).optional().default('linear')
     .describe("Curve that distributes the START TIMES — not the items' own animation curve."),
   effect: z.enum(['fadeIn', 'fadeOut', 'growIn', 'slideIn', 'popIn', 'typewriter']).optional().default('fadeIn').describe('Stagger effect type'),
 });
@@ -732,7 +740,9 @@ export const GroupMorphsToParamsSchema = z.object({
   duration:    z.number().optional().default(1.5).describe('Morph duration each direction (seconds)'),
   hold:        z.number().optional().default(1.0).describe('Hold time on each end before reversing (seconds)'),
   loop:        z.boolean().optional().default(true).describe('Cycle source ↔ target indefinitely'),
-  easing:      z.enum(['linear', 'easeIn', 'easeOut', 'easeInOut']).optional().default('easeInOut').describe('Easing for the position interpolation'),
+  easing:      z.enum(GROUP_MORPH_EASINGS, {
+    error: (iss) => `${iss.input === undefined ? 'easing' : JSON.stringify(iss.input)} is not a valid group morph easing. Use one of: ${GROUP_MORPH_EASINGS.join(', ')}.`,
+  }).optional().default('easeInOut').describe('Easing for the position interpolation'),
   deformLines: z.boolean().optional().default(true).describe('Path.Line children deform via segment endpoints instead of rigid translation'),
 });
 
@@ -2451,7 +2461,9 @@ export const MaskTypeSchema = z.enum([
 
 export type MaskType = z.infer<typeof MaskTypeSchema>;
 
-export const MaskEasingSchema = z.enum(KEYFRAME_EASINGS).describe('Mask animation easing function');
+export const MaskEasingSchema = z.enum(KEYFRAME_EASINGS, {
+  error: (iss) => `${iss.input === undefined ? 'easing' : JSON.stringify(iss.input)} ${EASING_ERROR}`,
+}).describe('Mask animation easing function');
 
 export type MaskEasing = z.infer<typeof MaskEasingSchema>;
 
@@ -2872,7 +2884,9 @@ export const CameraDirectorInputSchema = z.object({
         framing: z.union([z.enum(['tight', 'medium', 'wide']), z.number()]).optional().describe('Framing tightness, or a number: up to 1 is the share of the frame the subject fills, above 1 a zoom. Default medium. A shot never shows more than the page.'),
         hold: z.number().optional().describe('Seconds to dwell on the shot (default 1.2).'),
         moveIn: z.string().optional().describe("Move style, e.g. 'push-in' | 'pan'."),
-        ease: z.enum(['smooth', 'linear', 'settle', 'snap']).optional().describe('Easing between shots (default smooth).'),
+        ease: z.enum(DIRECTOR_EASINGS, {
+          error: (iss) => `${iss.input === undefined ? 'ease' : JSON.stringify(iss.input)} is not a valid director shot easing. Use one of: ${DIRECTOR_EASINGS.join(', ')}.`,
+        }).optional().describe('Easing between shots (default smooth).'),
         transition: z.number().optional().describe('Seconds to travel into this shot (default 1.0).'),
       }),
     )
@@ -3338,10 +3352,22 @@ export const AgentExportInputSchema = z.object({
       });
     }
     if (val.scale !== undefined && !['mp4', 'webm', 'gif', 'apng', 'auto'].includes(String(val.format))) {
+      const fmt = String(val.format);
+      const guidance = fmt === 'svg'
+        ? 'SVG is resolution-independent vector markup; use pinepaper_set_canvas_size to change its viewBox (platform does not resize SVG).'
+        : fmt === 'pdf'
+          ? 'For PDF, set pdf.dpi or use pinepaper_set_canvas_size instead (platform does not resize PDF).'
+          : fmt === 'wav'
+            ? 'WAV is audio-only and has no pixel dimensions.'
+            : fmt === 'html5-ad' || fmt === 'playable'
+              ? 'Ad bundles export at the canvas size; use pinepaper_set_canvas_size instead.'
+              : fmt === 'srt' || fmt === 'vtt' || fmt === 'scc'
+                ? 'Caption exports are text-only and have no pixel dimensions.'
+                : 'For a static raster export, set the platform or use pinepaper_set_canvas_size instead.';
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['scale'],
-        message: `scale applies to video formats (mp4/webm/gif), not "${val.format}" — it sets the render resolution the encoder derives its bitrate from. For a static export, set the platform or the canvas size instead.`,
+        message: `scale applies to video formats (mp4/webm/gif/apng), not "${val.format}" — it sets the render resolution the encoder derives its bitrate from. ${guidance}`,
       });
     }
     if (val.format !== 'wav' && val.sampleRate !== undefined) {
@@ -4191,7 +4217,9 @@ const StaggerOptsSchema = z.object({
   ]).optional().describe("Where the stagger begins: a named origin, an item index, or [fx, fy] fractions for a grid ([0.5, 0.5] is the centre)."),
   grid: z.array(z.number()).length(2).optional().describe('[rows, columns] for a 2D stagger. Items are read row-major.'),
   axis: z.enum(['x', 'y']).optional().describe('Restrict a grid stagger to one axis.'),
-  ease: z.enum(['linear', 'easeIn', 'easeOut', 'easeInOut', 'easeInCubic', 'easeOutCubic']).optional()
+  ease: z.enum(DISTRIBUTE_EASINGS, {
+    error: (iss) => `${iss.input === undefined ? 'ease' : JSON.stringify(iss.input)} is not a valid stagger distribution easing. Use one of: ${DISTRIBUTE_EASINGS.join(', ')}.`,
+  }).optional()
     .describe("Curve that distributes the START TIMES — not the items' own animation curve."),
   seed: z.number().optional().describe("from: 'random' — same seed, same shuffle (default 1)."),
 });
@@ -5636,6 +5664,15 @@ export const DrawInputSchema = z.object({
       loop: z.boolean().optional(),
     }),
   ]).optional(),
+  /** Optional shutter motion blur for fast moves in video outputs. */
+  motionBlur: z.union([
+    z.boolean(),
+    z.number().min(0).max(1),
+    z.object({
+      shutter: z.number().min(0).max(1).optional(),
+      subframes: z.number().int().min(1).max(32).optional(),
+    }),
+  ]).optional(),
 }).refine((v) => [v.file, v.code, v.from].filter(Boolean).length < 2, { message: 'Pass one of file, code or from.', path: ['code'] })
   .refine((v) => !v.change || !!v.from, { message: 'change needs from: the film to change.', path: ['change'] })
   .refine((v) => !v.editable || (!!v.from && !v.change), { message: 'editable takes from: the picture, and no change. Change it first, or change the items after.', path: ['editable'] })
@@ -6921,22 +6958,3 @@ export const AutoDirectCaptionsInputSchema = z.object({
   replaceExisting: z.boolean().optional().describe('Replace existing explainer props before placing new ones (default true).'),
 });
 export type AutoDirectCaptionsInput = z.infer<typeof AutoDirectCaptionsInputSchema>;
-
-/** pinepaper_stock_media: license-verified stock media search & download via official JSON APIs only. */
-export const StockMediaInputSchema = z.object({
-  action: z.enum(['search', 'download', 'credits']).describe('Stock media action.'),
-  type: z.enum(['image', 'video', 'audio', 'sfx']).optional().describe('Asset type (default image).'),
-  query: z.string().min(1).max(200).optional().describe('search: keywords to query official stock APIs.'),
-  provider: z.enum(['auto', 'openverse', 'wikimedia', 'pexels', 'pixabay', 'freesound']).optional().describe('API provider (default auto).'),
-  orientation: z.enum(['landscape', 'portrait', 'square']).optional().describe('Optional framing filter for Pexels/Pixabay images or videos.'),
-  commercial: z.boolean().optional().describe('Require commercial-permissive licenses without NC/ND restrictions (default true).'),
-  limit: z.number().int().min(1).max(15).optional().describe('search: max results (default 6).'),
-  candidateId: z.string().min(1).optional().describe('download: ID returned by search.'),
-  url: z.string().url().optional().describe('download: direct asset URL (must pass license check).'),
-  license: z.string().min(1).optional().describe('download: structured license name when passing url directly.'),
-  author: z.string().optional().describe('download: creator attribution name when passing url directly.'),
-  title: z.string().optional().describe('download: asset title when passing url directly.'),
-  sourceUrl: z.string().url().optional().describe('download: original provider page URL for CREDITS.md.'),
-  filename: z.string().min(1).max(100).optional().describe('download: optional base filename (stored under .media/<type>/).'),
-});
-export type StockMediaInput = z.infer<typeof StockMediaInputSchema>;

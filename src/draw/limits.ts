@@ -21,10 +21,10 @@ export interface Graphics { asked: boolean; ok: boolean; soft: boolean; scaled?:
 const minutes = (ms: number) => (ms < 90_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} minutes`);
 
 /** Why a film is not started: its frames are too slow for this computer. Null when it may start. */
-export function tooSlow(msPerFrame: number, frames: number, graphics?: Graphics): string | null {
+export function tooSlow(msPerFrame: number, frames: number, graphics?: Graphics, blurred = false): string | null {
   const ms = msPerFrame * frames;
   if (!(ms > LONG_FILM_MS)) return null;
-  return `This would take about ${minutes(ms)} to draw on this computer (${Math.round(msPerFrame)} ms a frame, ${frames} frames), so it was not started.${graphics?.asked && graphics.soft ? ' It has no graphics chip the browser can use, so 3D runs on the processor.' : ''} Make it lighter: a smaller size, 24 fps, a shorter film, or fewer steps in the shader.${graphics?.asked ? '' : ` ${HOSTED_CHOICE}`}`;
+  return `This would take about ${minutes(ms)} to draw on this computer (${Math.round(msPerFrame)} ms a frame, ${frames} frames), so it was not started.${graphics?.asked && graphics.soft ? ' It has no graphics chip the browser can use, so 3D runs on the processor.' : ''} Make it lighter: a smaller size, 24 fps, a shorter film, or fewer steps in the shader${blurred ? ', or no motionBlur (a fast frame is drawn many times)' : ''}.${graphics?.asked ? '' : ` ${HOSTED_CHOICE}`}`;
 }
 
 /** What to say beside a finished film about the computer it was made on. Empty on one that did all of it. */

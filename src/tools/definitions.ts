@@ -82,7 +82,7 @@ const DOORS: Door[] = [
   { when: 'A poster or layout in an aesthetic, or a collage', doors: [{ tool: 'pinepaper_design_system', text: 'pinepaper_design_system (compose)' }, { tool: 'pinepaper_compose', text: 'a collage: pinepaper_compose' }] },
   { when: 'A painted, stitched, hatched, inked or cut-paper look on shapes or photos', doors: [{ tool: 'pinepaper_design_medium', text: 'pinepaper_design_medium' }, { tool: 'pinepaper_image_filter', text: 'photos also pinepaper_image_filter (watercolor, painterly)' }] },
   { when: 'A brand', doors: [{ tool: 'pinepaper_brand_kit', text: 'pinepaper_brand_kit set (first): every item made afterwards inherits it' }] },
-  { when: 'Sound, music & stock media', doors: [{ tool: 'pinepaper_sound', text: 'pinepaper_sound' }, { tool: 'pinepaper_audio_beats', text: 'pinepaper_audio_beats' }, { tool: 'pinepaper_beat_cuts', text: 'pinepaper_beat_cuts' }, { tool: 'pinepaper_stock_media', text: 'pinepaper_stock_media' }] },
+  { when: 'Sound and music', doors: [{ tool: 'pinepaper_sound', text: 'pinepaper_sound' }, { tool: 'pinepaper_audio_beats', text: 'pinepaper_audio_beats' }, { tool: 'pinepaper_beat_cuts', text: 'pinepaper_beat_cuts' }] },
   { when: 'Thousands to a million similar marks (a crowd, swarm, starfield, rain)', doors: [{ tool: 'pinepaper_instances', text: 'pinepaper_instances (rules first): one item, not one per mark' }] },
   { when: 'Particles that survive save and export (confetti bursts, a trail), or custom per-frame drawing', doors: [{ tool: 'pinepaper_emitter', text: 'pinepaper_emitter' }, { tool: 'pinepaper_render_hook', text: 'custom drawing: pinepaper_render_hook' }] },
   { when: 'A camera move through the piece, or 3D', doors: [{ tool: 'pinepaper_camera_director', text: 'pinepaper_camera_director' }, { tool: 'pinepaper_world3d', text: '3D: pinepaper_world3d' }, { tool: 'pinepaper_relight', text: 'pinepaper_relight' }] },
@@ -8677,7 +8677,7 @@ The drawing (file, default scene.js in the export folder, or code) has constants
 
 The drawing is kept beside its film (output.mp4.draw.js). To change a film: from: "latest" (the newest one, or its name) alone shows its drawing, words and colours and films nothing; then from, output and change {"old words": "new", "#ff0000": "#00aa77", "lerp(80,120,u)": "lerp(80,300,u)"} film a new version, with no file to write. A film made in this session may keep its name, to fix it; one the person has should get a new one. If a newer version of the film exists, the first call says so and films nothing. A key is words or a colour in the drawing's strings, or a piece of its code exactly as it stands, found once; to add something, send the line before it, followed by the new code. An SVG arrives with its long side at 2048 px or more: give drawImage a width and height.
 
-For what is hard to get right by hand, find: "maze" (or wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish, or plain words) says how to call a function that does it; it films nothing. The drawing then calls it like line().
+For what is hard to get right by hand, find: "maze" (or wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish, surface, studioLight, or plain words) says how to call a function that does it; it films nothing. The drawing then calls it like line().
 
 output ends in .mp4 (default output.mp4), .webm or .gif; or in .png, .jpg or .pdf for a still or a page to print, painted at t = 0, with no duration. A PDF page is a picture at print sharpness.
 
@@ -8695,45 +8695,8 @@ from with editable: true turns a picture or page into a scene of named items, op
         editable: { type: 'boolean', description: 'with from, a picture or page: make it a scene of named items and real text, open to edit' },
         draft: { type: 'boolean', description: 'a film at half size and at most 15 frames a second, in about a third of the time, to check a change; then {from, output} with the same name films it whole' },
         audio: { type: ['string', 'object'], description: 'optional audio file path (or {file, volume, start, loop}) under the export folder to mux into video outputs' },
+        motionBlur: { type: ['boolean', 'number', 'object'], description: 'optional shutter motion blur for fast moves in video outputs (true, shutter 0..1, or {shutter, subframes}: at most that many copies a frame, 32 unless given)' },
       },
-    },
-  },
-  {
-    name: 'pinepaper_stock_media',
-    annotations: { title: 'Stock Media (API-Backed, License-Verified)', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-    description: `Search and download license-verified stock images, video clips, music, and sound effects through official JSON APIs only (never scrapes web pages).
-
-PROVIDERS:
-- Zero API key: Openverse (images, audio, sfx) and Wikimedia Commons (images, video, audio).
-- Optional free API keys (user accepts provider ToS): PEXELS_API_KEY (HD stock video & photos), PIXABAY_API_KEY (stock video & photos), FREESOUND_API_KEY (CC0 sound effects).
-
-LICENSE VERIFICATION:
-- commercial: true (default) enforces a strict allowlist (CC0, PDM, Public Domain, CC-BY, Pexels License, Pixabay Content License) and refuses NC, ND, All Rights Reserved, or missing/unknown licenses.
-- Every downloaded asset is saved strictly under .media/<type>/ in the export folder, recorded in .media/ledger.json, and appended to CREDITS.md with attribution and release-verification notice.
-
-ACTIONS:
-- search: { query, type?: 'image'|'video'|'audio'|'sfx', provider?, orientation?, commercial?, limit? }
-- download: { candidateId } or { url, type, license, author?, title?, sourceUrl?, filename? }
-- credits: returns .media/ledger.json and CREDITS.md contents.`,
-    inputSchema: {
-      type: 'object',
-      properties: {
-        action: { type: 'string', enum: ['search', 'download', 'credits'], description: 'Stock media action.' },
-        type: { type: 'string', enum: ['image', 'video', 'audio', 'sfx'], description: 'Asset type (default image).' },
-        query: { type: 'string', description: 'search: keywords.' },
-        provider: { type: 'string', enum: ['auto', 'openverse', 'wikimedia', 'pexels', 'pixabay', 'freesound'], description: 'API provider (default auto).' },
-        orientation: { type: 'string', enum: ['landscape', 'portrait', 'square'], description: 'Optional framing filter for Pexels/Pixabay.' },
-        commercial: { type: 'boolean', description: 'Enforce commercial-permissive allowlist (default true).' },
-        limit: { type: 'integer', minimum: 1, maximum: 15, description: 'search: max results (default 6).' },
-        candidateId: { type: 'string', description: 'download: ID returned by search.' },
-        url: { type: 'string', description: 'download: direct asset URL (verified against license allowlist).' },
-        license: { type: 'string', description: 'download: structured license name when passing url directly.' },
-        author: { type: 'string', description: 'download: creator attribution name.' },
-        title: { type: 'string', description: 'download: asset title.' },
-        sourceUrl: { type: 'string', description: 'download: original provider page URL.' },
-        filename: { type: 'string', description: 'download: optional base filename.' },
-      },
-      required: ['action'],
     },
   },
   {

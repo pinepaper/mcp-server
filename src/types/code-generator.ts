@@ -3807,6 +3807,11 @@ if (_flagged && _flagged.item && _flagged.item.data) Object.assign(_flagged.item
     ...modWrapIgnored.map((k) => ` ${k} had no effect: ${wrapHints[k]}.`),
     ...(modWrap && modFitGiven && (modWrap.unwrap || modWrap.width !== undefined) ? [' maxWidth was not applied separately: fit wraps the text to fit.maxWidth, and the studio keeps the fit box on later refits.'] : []),
   ];
+  const hasDimProp = properties.width !== undefined || properties.height !== undefined;
+  const hasScaleProp = properties.scale !== undefined || properties.scaleX !== undefined || properties.scaleY !== undefined;
+  const modSizeScaleMixed = hasDimProp && hasScaleProp
+    ? [' modify received both width/height and scale/scaleX/scaleY; width/height takes precedence over scale on the same axis. Pass either width/height or scale/scaleX/scaleY, not both.']
+    : [];
   const modCircleMixed = newRadius !== null && (properties.width !== undefined || properties.height !== undefined)
     ? [` modify received both radius (${newRadius}) and width/height; radius wins.`] : [];
   const modTextControl = typeof restProperties.content === 'string'
@@ -3816,6 +3821,7 @@ if (_flagged && _flagged.item && _flagged.item.data) Object.assign(_flagged.item
     + modIgnored.filter((k) => MODIFY_DID_YOU_MEAN[k]).map((k) => ` Did you mean ${MODIFY_DID_YOU_MEAN[k]} (not ${k})?`).join('') : '')
     + modWrapNotes.join('')
     + modCircleMixed.join('')
+    + modSizeScaleMixed.join('')
     + modTextControl.join('')).trim();
   const modAllIgnored = [...modIgnored, ...modWrapIgnored];
   const modWarning = modWarnText === '' ? '' : `${modAllIgnored.length ? `, ignoredProperties: ${jsLiteral(modAllIgnored)}` : ''}, warning: ${jsLiteral(modWarnText)}`;
@@ -11981,7 +11987,9 @@ return { success: true, action: ${jsLiteral(act)}, skeletonId: __skId, result: _
       : { width: baseBox.width, height: baseBox.height };
     // A preset for a chat holds the longest side of the file. A page that is smaller keeps its size.
     const maxSide = presetMaxSide(validated);
-    const usesCanvasSize = !platformPresets[platform] && !(resolution && resolutionBoxes[resolution]);
+    const usesResolution = Boolean(resolution && resolutionBoxes[resolution]);
+    const hasNamedPlatform = Boolean(platformPresets[platform]);
+    const usesCanvasSize = !hasNamedPlatform && !usesResolution;
     // Resolve "auto" format to the platform's recommended format
     const exportFormat = (!format || format === 'auto') ? preset.staticFormat : format;
     const stillPicture = ['png', 'jpg', 'webp', 'pdf'].includes(exportFormat);
@@ -12576,14 +12584,14 @@ ${transparent === true && ['png', 'webp'].includes(exportFormat) ? `  // THE PAG
         // it was reachable only from custom code. A differing output aspect is
         // cropped here first (regionCoverCrop), so the engine only scales.
         if (typeof app.renderRegionToDataURL !== 'function') {
-          result = { success: false, platform, format: 'png', error: 'app.renderRegionToDataURL unavailable — update PinePaper Studio to export a region.' };
+          result = { success: false, platform, format, error: 'app.renderRegionToDataURL unavailable — update PinePaper Studio to export a region.' };
           break;
         }
         {
           const rw = ${region.outputWidth ?? Math.round(region.width)}, rh = ${region.outputHeight ?? Math.round(region.height)};
           const __cs = (typeof app.getCanvasSize === 'function' && app.getCanvasSize()) || app.canvasSize || { width: 0, height: 0 };
           if (__cs.width > 0 && __cs.height > 0 && (${regionSrc!.x + regionSrc!.width} <= 0 || ${regionSrc!.y + regionSrc!.height} <= 0 || ${regionSrc!.x} >= __cs.width || ${regionSrc!.y} >= __cs.height)) {
-            result = { success: false, platform, format: 'png', code: 'region_off_canvas', error: 'export region (' + ${region.x} + ',' + ${region.y} + ' ' + ${region.width} + 'x' + ${region.height} + ') lies completely outside the canvas (' + __cs.width + 'x' + __cs.height + '); nothing was exported.' };
+            result = { success: false, platform, format, code: 'region_off_canvas', error: 'export region (' + ${region.x} + ',' + ${region.y} + ' ' + ${region.width} + 'x' + ${region.height} + ') lies completely outside the canvas (' + __cs.width + 'x' + __cs.height + '); nothing was exported.' };
             break;
           }
           // OWNERSHIP BY CENTRE: excludeForeign hides, for
@@ -13323,8 +13331,57 @@ ${format === 'apng' && transparent === undefined ? `        // A page that was g
     const __bad = __l.violations.filter((v) => v.severity === 'warning');
     if (__bad.length) return __refused(__bad);` : ''}
   }
-  if (result && result.success && __fit) result.platformFit = __fit;
-${maxSide !== null ? `  if (result && result.success && __full !== dimensions && !result.downscaled) result.downscaled = { from: { width: __full.width, height: __full.height }, to: { width: dimensions.width, height: dimensions.height }, reason: ${jsLiteral('preset ' + String(validated.preset))} };
+  const __dimsMatch = !(result && result.dimensions && typeof result.dimensions === 'object' && result.dimensions.width > 0 && result.dimensions.height > 0)
+    || (Math.abs(result.dimensions.width - dimensions.width) <= 2 && Math.abs(result.dimensions.height - dimensions.height) <= 2);
+  const __platformDimsApplied = ${!region && framing !== 'camera' ? 'true' : 'false'} && (
+    format === 'mp4' || format === 'webm'
+      ? (Boolean(result && result.dimensions && typeof result.dimensions === 'object') || ${((scale !== undefined && scale !== 1) || maxSide !== null) ? 'true' : 'false'}) && __dimsMatch
+      : format === 'gif' || format === 'apng'
+        ? ${((scale !== undefined && scale !== 1) || maxSide !== null) ? 'true' : 'false'} && __dimsMatch
+        : (format === 'png' || format === 'jpg' || format === 'webp')
+          ? Boolean(result && result.dimensions && typeof result.dimensions === 'object') && __dimsMatch
+          : false
+  );
+  if (result && result.success && __fit && __platformDimsApplied) result.platformFit = __fit;
+  if (result && result.success && __fit && !__platformDimsApplied && format !== 'pdf' && framing !== 'camera') {
+    result.fidelity = result.fidelity || { warnings: [] };
+    result.fidelity.warnings = (result.fidelity.warnings || []).concat([{ code: 'platform_dimensions_not_applied',
+      message: 'the ' + platform + ' preset (' + __fit.preset + ') did not resize this ' + format + ' export — it was exported at the canvas size (' + __fit.canvas + ') rather than ' + __fit.used + '. Resize the canvas with pinepaper_set_canvas_size if you need ' + __fit.preset + '.' }]);
+    if (result.fidelity.note) delete result.fidelity.note;
+  }
+${!usesCanvasSize && scale !== undefined && scale !== 1 ? `  if (result && result.success && framing !== 'camera' && __platformDimsApplied) {
+    result.scaleBase = {
+      base: ${usesResolution ? `'resolution'` : `'platform'`},
+      ${usesResolution
+        ? `${hasNamedPlatform ? 'platform,\n      ' : ''}resolution: ${jsLiteral(resolution)},`
+        : 'platform,'}
+      preset: ${jsLiteral(`${baseBox.width}x${baseBox.height}`)},
+      scale: ${scale},
+      scaledPreset: __presetBox.width + 'x' + __presetBox.height,
+      output: (result.dimensions && typeof result.dimensions === 'object' && result.dimensions.width > 0 && result.dimensions.height > 0)
+        ? result.dimensions.width + 'x' + result.dimensions.height
+        : (__fit ? __fit.used : dimensions.width + 'x' + dimensions.height),
+    };
+    result.fidelity = result.fidelity || { warnings: [] };
+    result.fidelity.warnings = (result.fidelity.warnings || []).concat([{ code: 'platform_scale_precedence',
+      message: ${usesResolution
+        ? `'scale (' + ${scale} + ') was applied to the ' + ${jsLiteral(resolution)} + ' resolution preset (' + ${jsLiteral(`${baseBox.width}x${baseBox.height}`)} + ' -> ' + __presetBox.width + 'x' + __presetBox.height + '), not to the canvas'
+        + (__cv && __cv.width > 0 ? ' (' + __cv.width + 'x' + __cv.height + ')' : '')
+        + (__fit ? ', and keeping the canvas aspect produced ' + __fit.used : '')
+        + ' (output: ' + result.scaleBase.output + '). To scale the canvas dimensions directly, omit resolution and export with platform: \\'auto\\'.'`
+        : `'scale (' + ${scale} + ') was applied to the ' + platform + ' preset (' + ${jsLiteral(`${baseBox.width}x${baseBox.height}`)} + ' -> ' + __presetBox.width + 'x' + __presetBox.height + '), not to the canvas'
+        + (__cv && __cv.width > 0 ? ' (' + __cv.width + 'x' + __cv.height + ')' : '')
+        + (__fit ? ', and keeping the canvas aspect produced ' + __fit.used : '')
+        + ' (output: ' + result.scaleBase.output + '). To scale the canvas dimensions directly, export with platform: \\'auto\\'.'`} }]);
+    if (result.fidelity.note) delete result.fidelity.note;
+  }
+` : ''}${usesResolution && hasNamedPlatform ? `  if (result && result.success && framing !== 'camera' && __platformDimsApplied) {
+    result.fidelity = result.fidelity || { warnings: [] };
+    result.fidelity.warnings = (result.fidelity.warnings || []).concat([{ code: 'resolution_platform_precedence',
+      message: 'resolution (' + ${jsLiteral(resolution)} + ', ' + ${jsLiteral(`${baseBox.width}x${baseBox.height}`)} + ') took precedence over the ' + platform + ' platform preset (' + ${jsLiteral(`${preset.width}x${preset.height}`)} + ').' }]);
+    if (result.fidelity.note) delete result.fidelity.note;
+  }
+` : ''}${maxSide !== null ? `  if (result && result.success && __full !== dimensions && !result.downscaled) result.downscaled = { from: { width: __full.width, height: __full.height }, to: { width: dimensions.width, height: dimensions.height }, reason: ${jsLiteral('preset ' + String(validated.preset))} };
 ` : ''}${usesCanvasSize ? '' : `  // A PRESET SIZE IS NOT THE CANVAS SIZE, AND THAT IS SAID.
   // A named platform renders the FILE at the preset's size; the canvas is not
   // resized, so the scene keeps the canvas's layout, scaled to fill the file.
@@ -13352,12 +13409,13 @@ ${maxSide !== null ? `  if (result && result.success && __full !== dimensions &&
 `}  // A LANDSCAPE CANVAS FOR A PORTRAIT PLATFORM (or the reverse) is not an
   // aspect nuance but the wrong deliverable: tiktok on a 16:9 canvas came out
   // 1920x1080 with only a note. Said where a caller looks.
-  if (result && result.success && __fit && format !== 'pdf') {
+  if (result && result.success && __fit && (__platformDimsApplied || format === 'mp4' || format === 'webm') && format !== 'pdf') {
     const __pw = __fit.preset.split('x').map(Number), __uw = __fit.used.split('x').map(Number);
     if ((__pw[0] > __pw[1]) !== (__uw[0] > __uw[1]) && __pw[0] !== __pw[1]) {
+      const __actualOut = __platformDimsApplied ? __fit.used : __fit.canvas;
       result.fidelity = result.fidelity || { warnings: [] };
       result.fidelity.warnings = (result.fidelity.warnings || []).concat([{ code: 'platform_orientation_mismatch',
-        message: platform + ' is ' + (__pw[0] > __pw[1] ? 'landscape' : 'portrait') + ' (' + __fit.preset + '), but the canvas is ' + (__uw[0] > __uw[1] ? 'landscape' : 'portrait') + ', so the file is ' + __fit.used + '. For a ' + platform + ' deliverable, resize the canvas to ' + __fit.preset + ' (pinepaper_set_canvas_size) and re-lay the scene for it; the export does not reframe a scene.' }]);
+        message: platform + ' is ' + (__pw[0] > __pw[1] ? 'landscape' : 'portrait') + ' (' + __fit.preset + '), but the canvas is ' + (__uw[0] > __uw[1] ? 'landscape' : 'portrait') + ', so the file is ' + __actualOut + '. For a ' + platform + ' deliverable, resize the canvas to ' + __fit.preset + ' (pinepaper_set_canvas_size) and re-lay the scene for it; the export does not reframe a scene.' }]);
       if (result.fidelity.note) delete result.fidelity.note;
     }
   }
@@ -21156,13 +21214,23 @@ ${cam ? `  // The camera rides the SAME timing: framing each state as its morph 
 // Look: apply
 (async function() {
   ${guard}
+  const __prevRaw = typeof app.getLook === 'function' ? app.getLook(${target}) : null;
+  const __prevLook = typeof __prevRaw === 'string'
+    ? (__prevRaw || null)
+    : (__prevRaw && (__prevRaw.id || __prevRaw.name)) || null;
   const d = app.describeLook(${S(input.look)});
   const r = await app.applyLook(${target}, ${S(input.look)}, ${S(opts)});
   if (!r || r.ok === false) return { success: false, action: 'apply', error: (r && r.error) || 'the look was refused', known: r && r.known };
   const fidelity = (d && d.look && d.look.fidelity) || (r.look && r.look.fidelity) || null;
   const res = { success: true, action: 'apply', target: ${target}, look: r.look && (r.look.id || r.look.name), fidelity: fidelity,
     restyled: r.restyled, texts: r.texts, images: r.images, brushed: r.brushed, keyframes: r.keyframes, filters: r.filters, ids: r.ids,
-    approximations: r.approximations || [], warnings: r.warnings || [] };
+    approximations: r.approximations || [], warnings: Array.isArray(r.warnings) ? r.warnings.slice() : [] };
+  if (__prevLook) {
+    res.replacedLook = __prevLook;
+    res.warnings.push(__prevLook !== res.look
+      ? 'target ' + ${target} + ' already had look "' + __prevLook + '" active; looks occupy a single slot per target, so "' + __prevLook + '" was replaced by "' + res.look + '" (previous look effects were removed).'
+      : 'target ' + ${target} + ' already had look "' + __prevLook + '" active; re-applying replaced the existing look in place.');
+  }
   // filters lists the SCENE filters a look added. On an item or subtree the same effects are drawn as passes over
   // that item's own raster, which the reply left out: a subtree apply answered filters: [] while the frame was
   // pixelated. Both are passed on, with what a scene-only effect was skipped for.

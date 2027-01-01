@@ -145,9 +145,6 @@ export const ACTION_CLASS: Readonly<Record<string, EffectClass>> = Object.freeze
   'pinepaper_brand_kit:save': 'side-effect',
   'pinepaper_brand_kit:clear': 'side-effect',     // page state; the canvas keeps its colours
   'pinepaper_audio_beats:analyze': 'read-only',
-  'pinepaper_stock_media:search': 'read-only',
-  'pinepaper_stock_media:credits': 'read-only',
-  'pinepaper_stock_media:download': 'side-effect',
   'pinepaper_compose:apply': 'mutates',
   'pinepaper_camera:state': 'read-only',
   'pinepaper_camera:fit_view': 'side-effect',

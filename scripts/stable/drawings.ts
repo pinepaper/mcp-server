@@ -35,6 +35,7 @@ function recorder() {
   // The last digits of a sine differ between JavaScript engines, and no pixel shows a thousandth.
   const plain = (v: unknown): unknown => {
     if (typeof v === 'number') return Number.isFinite(v) ? Math.round(v * 1000) / 1000 + 0 : String(v);
+    if (typeof v === 'string') return v.replace(/-?\d+\.\d{4,}/g, (m) => String(Math.round(Number(m) * 1000) / 1000 + 0));
     if (v === null || typeof v !== 'object') return v === undefined ? null : v;
     const id = ids.get(v);
     if (id) return id;

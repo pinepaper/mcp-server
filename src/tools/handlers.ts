@@ -9,8 +9,7 @@
 import { findProjectKit, readKitFile, writeKitFile } from '../brand/kit-file.js';
 import { BLANK_RETRY_FLUSH_JS, SCENE_MOTION_PROBE_JS, detectBlankExport, frozenOutputCheck } from './frozen-output.js';
 import { chatLine, chatReport, withPreset } from './chat-fit.js';
-import { validateImageBytes, validateImageDataUrl } from './image-integrity.js';
-import { handleStockMedia } from './stock-media.js';
+import { validateImageBytes, validateImageDataUrl, sniffImageMime, sameImageMimeFamily, normalizeImageDataUrl } from './image-integrity.js';
 import { collectBatchConflictDisclosures, collectBatchRiggingWarnings, compactRenamedArguments, dropPrivateRelationParams, normalizeBatchOperationNames, renamedArgumentsNote, RENAMED_ARGUMENTS_META_KEY, type BatchConflictDisclosure } from './batch-op-names.js';
 import { buildOcclusionNotice, lintForegroundOverText } from './scene-geometry-lint.js';
 import { layoutLines } from './layout-check.js';
@@ -67,7 +66,6 @@ import {
   InstantiateOntologyInputSchema,
   LintSceneInputSchema,
   MediaInputSchema,
-  StockMediaInputSchema,
   TextStyleInputSchema,
   TextEffectInputSchema,
   DesignMediumInputSchema,
@@ -227,11 +225,12 @@ import { draftOf, DRAWING_SHOWN_LIMIT, filmsKept, formatOf, gather, isStill, LAT
 import { pdfOfPicture } from '../draw/page.js';
 import { OPEN_SCENE_CODE } from '../draw/open-scene.js';
 import { brandOf, changeDrawing, drawingAlone, keptPath, keptText, madeAs, picturesNamed, previousPath, usesBrand, wordsAndColours } from '../draw/source.js';
-import { pacingFaults, readWords, visibleWords, wordFaults } from '../draw/words.js';
+import { detectSceneCuts, pacingFaults, readWords, visibleWords, visualFaults, wordFaults } from '../draw/words.js';
+import { buildReviewPlan, fastestMoment, REVIEW_CHECK_NOTE } from '../draw/review.js';
 import { designOfScene, recordDesign, recordsOn } from '../ontology/designs.js';
 import { CAPTURE_GRAPH_CODE } from '../ontology/live-graph.js';
 import { deviceNotes, DRAWN_MP4_QUALITY, HOSTED_CHOICE, renderDisciplineNote, tooSlow, type Graphics } from '../draw/limits.js';
-import { DRAW_STAGE_KEY, DRAWING_DONE_CODE, DRAWING_LOOK_CODE, DRAWING_REPORT_CODE, DRAWING_WORDS_CODE, installDrawingCode, START_LIMIT_MS } from '../draw/sandbox.js';
+import { buildDrawingReviewCode, DEFAULT_BLUR_COPIES, DRAW_STAGE_KEY, DRAWING_DONE_CODE, DRAWING_LOOK_CODE, DRAWING_REPORT_CODE, DRAWING_WORDS_CODE, installDrawingCode, START_LIMIT_MS } from '../draw/sandbox.js';
 import { exportParallelSegments } from './parallel-segment-export.js';
 import { withPicturesOut } from './reply-pictures.js';
 import { ExportStepError, errorText, verifySavedFile, writeStep, bytesForSave } from './export-file-check.js';
@@ -447,7 +446,7 @@ const IMAGE_MIME: Record<string, string> = {
  */
 const MAX_REMOTE_IMAGE_BYTES = 32 * 1024 * 1024;
 
-export async function fetchImageAsDataUrl(url: string): Promise<{ src: string } | { error: string }> {
+export async function fetchImageAsDataUrl(url: string): Promise<{ src: string; warning?: string } | { error: string }> {
   let res: Response;
   try {
     res = await safeFetch(url);
@@ -459,7 +458,7 @@ export async function fetchImageAsDataUrl(url: string): Promise<{ src: string } 
   if (!res.ok) {
     return { error: `the server refused ${url} — HTTP ${res.status} ${res.statusText || ''}`.trim() };
   }
-  const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+  let type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
   if (!type.startsWith('image/')) {
     return { error: `${url} served "${type || 'no content-type'}", not an image. A URL that returns an HTML page around the image will do this — link the file itself.` };
   }
@@ -469,7 +468,13 @@ export async function fetchImageAsDataUrl(url: string): Promise<{ src: string } 
   }
   const imgProblem = validateImageBytes(buf);
   if (imgProblem) return { error: `${url}: ${imgProblem}` };
-  return { src: `data:${type};base64,${buf.toString('base64')}` };
+  const sniffed = sniffImageMime(buf);
+  let warning: string | undefined;
+  if (sniffed && !sameImageMimeFamily(type, sniffed.mime)) {
+    warning = `${url} served Content-Type "${type}", which did not match actual ${sniffed.animated ? 'animated ' : ''}${sniffed.mime} bytes; imported as "${sniffed.mime}" so decoding and animation are preserved.`;
+    type = sniffed.mime;
+  }
+  return { src: `data:${type};base64,${buf.toString('base64')}`, ...(warning ? { warning } : {}) };
 }
 
 /**
@@ -560,12 +565,13 @@ async function inlineSvgImages(svg: string, notDrawn?: string[]): Promise<{ svg:
   return { svg: out, warnings };
 }
 
-export async function resolveImageSource(input: string): Promise<{ src: string } | { error: string }> {
+export async function resolveImageSource(input: string): Promise<{ src: string; warning?: string } | { error: string }> {
   const raw = input.trim();
   if (/^data:/i.test(raw)) {
     const imgProblem = validateImageDataUrl(raw);
     if (imgProblem) return { error: imgProblem };
-    return { src: raw };
+    const normalized = normalizeImageDataUrl(raw);
+    return { src: normalized.src, ...(normalized.warning ? { warning: normalized.warning } : {}) };
   }
   if (/^https?:/i.test(raw)) return fetchImageAsDataUrl(raw);
 
@@ -594,7 +600,17 @@ export async function resolveImageSource(input: string): Promise<{ src: string }
   }
   const imgProblem = validateImageBytes(bytes);
   if (imgProblem) return { error: `"${path}": ${imgProblem}` };
-  return { src: `data:${IMAGE_MIME[ext] ?? 'application/octet-stream'};base64,${bytes.toString('base64')}` };
+  const extMime = IMAGE_MIME[ext] ?? 'application/octet-stream';
+  const sniffed = sniffImageMime(bytes);
+  let finalMime = extMime;
+  let warning: string | undefined;
+  if (sniffed) {
+    finalMime = ext === '.apng' && sniffed.mime === 'image/png' ? 'image/apng' : sniffed.mime;
+    if (!sameImageMimeFamily(extMime, sniffed.mime)) {
+      warning = `file extension "${ext}" (${extMime}) did not match actual ${sniffed.animated ? 'animated ' : ''}${sniffed.mime} bytes; imported as "${finalMime}" so decoding and animation are preserved.`;
+    }
+  }
+  return { src: `data:${finalMime};base64,${bytes.toString('base64')}`, ...(warning ? { warning } : {}) };
 }
 
 /**
@@ -756,8 +772,8 @@ async function saveAdExport(r: AdExportResult, input: { ad?: { clickUrl?: string
   if (external.length) {
     warnings.push({ code: 'external_requests', message: `the page fetches ${external.length} external URL(s): ${external.slice(0, 5).join(', ')}${external.length > 5 ? ', …' : ''}. Display and playable networks often block external requests or require them allow-listed; a scene using only system fonts avoids web-font requests.` });
   }
-  const { adPage: _page, backupImage: _img, ...rest } = r;
-  void _page; void _img;
+  const { adPage: _page, backupImage: _img, platformFit: _dropFit, ...rest } = r as AdExportResult & { platformFit?: unknown };
+  void _page; void _img; void _dropFit;
   const cleanResult = { ...rest, files, uploadBytes,
     ...(files.backupImage ? { backupNote: 'the backup image is a separate file beside the zip, not inside it: display ad servers take it as its own upload.' } : {}), ...(budget !== undefined ? { sizeBudget: budget } : {}), externalRequests: external,
     fidelity: { ...(r.fidelity ?? {}), warnings } };
@@ -1436,7 +1452,7 @@ function compactVideoFrames(frames: unknown): unknown {
   };
 }
 
-function compactExportTextSummary(cleanResult: Record<string, unknown>): string {
+export function compactExportTextSummary(cleanResult: Record<string, unknown>): string {
   const video = cleanResult.video as Record<string, unknown> | undefined;
   const lintWarnings = cleanResult.lintWarnings as unknown[] | undefined;
   const summary: Record<string, unknown> = {
@@ -1451,7 +1467,7 @@ function compactExportTextSummary(cleanResult: Record<string, unknown>): string 
     ...(cleanResult.sound !== undefined ? { sound: cleanResult.sound } : {}),
     ...(cleanResult.codecFallback !== undefined ? { codecFallback: cleanResult.codecFallback } : {}),
     ...((cleanResult.file as { gif?: unknown } | undefined)?.gif !== undefined ? { gif: (cleanResult.file as { gif: unknown }).gif } : {}),
-    ...Object.fromEntries(['platformFitness', 'downscaled', 'fpsReduced', 'budget'].filter((k) => cleanResult[k] !== undefined).map((k) => [k, cleanResult[k]])),
+    ...Object.fromEntries(['platformFitness', 'platformFit', 'platformSize', 'scaleBase', 'downscaled', 'fpsReduced', 'budget'].filter((k) => cleanResult[k] !== undefined).map((k) => [k, cleanResult[k]])),
     ...(typeof cleanResult.warning === 'string' ? { warning: cleanResult.warning } : {}),
     // Which second a still shows, and why that one.
     ...Object.fromEntries(['time', 'stillTimeNote', 'effectsNote'].filter((k) => cleanResult[k] !== undefined).map((k) => [k, cleanResult[k]])),
@@ -2209,8 +2225,76 @@ export function errorResult(
   };
 }
 
+function appendWarningsToToolResult(res: CallToolResult, warnings: Array<{ code: string; message: string }>): CallToolResult {
+  if (warnings.length === 0) return res;
+  const first = res.content?.[0];
+  if (first && first.type === 'text') {
+    try {
+      const parsed = JSON.parse(first.text) as Record<string, unknown>;
+      const target = (parsed.result && typeof parsed.result === 'object'
+        ? parsed.result
+        : parsed) as Record<string, unknown>;
+      const existing = Array.isArray(target.warnings) ? target.warnings : [];
+      target.warnings = [...existing, ...warnings];
+      first.text = env('PINEPAPER_VERBOSE') === '1'
+        ? JSON.stringify(parsed, null, 2)
+        : JSON.stringify(parsed);
+    } catch {
+      first.text += `\n\n${warnings.map((w) => `WARNING: ${w.message}`).join('\n')}`;
+    }
+  }
+  return res;
+}
+
+/**
+ * Reconcile a reported `platformFit` block against actual dimensions probed
+ * from the written file receipt. If the real file dimensions differ from
+ * `platformFit.used`, drop the stale `platformFit` and record a mismatch warning.
+ */
+export function reconcilePlatformFitWithReceipt(
+  exportResult: Record<string, unknown>,
+  receipt: Record<string, unknown>,
+  format: string,
+): void {
+  const fit = exportResult.platformFit as { preset?: string; used?: string; canvas?: string; note?: string } | undefined;
+  if (!fit || typeof fit !== 'object' || typeof fit.used !== 'string') return;
+  const m = /^(\d+)x(\d+)$/.exec(fit.used);
+  if (!m) return;
+  const usedW = Number(m[1]);
+  const usedH = Number(m[2]);
+
+  let actualW: number | undefined;
+  let actualH: number | undefined;
+  const gif = receipt.gif as { width?: unknown; height?: unknown } | undefined;
+  const probeCheckFile = (receipt.probeCheck as { file?: { width?: unknown; height?: unknown } } | undefined)?.file;
+  const probe = receipt.probe as { width?: unknown; height?: unknown } | undefined;
+  for (const src of [gif, probeCheckFile, probe]) {
+    if (src && typeof src.width === 'number' && src.width > 0 && typeof src.height === 'number' && src.height > 0) {
+      actualW = src.width;
+      actualH = src.height;
+      break;
+    }
+  }
+  if (actualW === undefined || actualH === undefined) return;
+  if (Math.abs(actualW - usedW) <= 2 && Math.abs(actualH - usedH) <= 2) return;
+
+  delete exportResult.platformFit;
+  const fid = (exportResult.fidelity && typeof exportResult.fidelity === 'object'
+    ? exportResult.fidelity
+    : (exportResult.fidelity = { warnings: [] })) as { warnings?: unknown[]; note?: string };
+  const existing = Array.isArray(fid.warnings) ? fid.warnings : [];
+  fid.warnings = [
+    ...existing,
+    {
+      code: 'platform_fit_actual_mismatch',
+      message: `reported platformFit (${fit.used}) did not match the actual ${format} file dimensions (${actualW}x${actualH}), so platformFit was removed.`,
+    },
+  ];
+  if (fid.note) delete fid.note;
+}
+
 function handleValidationError(error: ZodError, i18n?: I18nManager, args?: unknown): CallToolResult {
-  const message = i18n
+  const baseMessage = i18n
     ? i18n.getError('validationError', { message: 'Invalid input parameters' })
     : 'Invalid input parameters';
 
@@ -2223,7 +2307,8 @@ function handleValidationError(error: ZodError, i18n?: I18nManager, args?: unkno
     } = { path, message: e.message };
     // zod 4 names a value outside an enum `invalid_value` and no longer carries what was sent; it is read back from the
     // call's own arguments along the issue's path, so the vocabulary hint ("did you mean …") still has a word to match.
-    if (e.code === 'invalid_value') {
+    // Union and custom refinements (such as easing fields) can also carry typo-recoverable vocabulary values.
+    if (e.code === 'invalid_value' || e.code === 'invalid_union' || e.code === 'custom') {
       let received: unknown = args;
       for (const k of e.path) received = received && typeof received === 'object' ? (received as Record<PropertyKey, unknown>)[k as PropertyKey] : undefined;
       const hint = vocabularyHintForPath(path, received);
@@ -2231,6 +2316,14 @@ function handleValidationError(error: ZodError, i18n?: I18nManager, args?: unkno
     }
     return detail;
   });
+
+  const first = details[0];
+  let message = baseMessage;
+  if (first?.message) {
+    const prefix = first.path ? `${first.path}: ` : '';
+    const suggestion = first.vocabulary?.suggestion ? ` Did you mean "${first.vocabulary.suggestion}"?` : '';
+    message = `${baseMessage}: ${prefix}${first.message}${suggestion}`;
+  }
 
   return errorResult(ErrorCodes.VALIDATION_ERROR, message, details);
 }
@@ -3699,6 +3792,7 @@ async function handleToolCallInner(
 
         const modProps = (input.properties ?? {}) as Record<string, unknown>;
         let modStage: Record<string, string> | undefined;
+        let modSrcWarning: string | undefined;
         if ('src' in modProps && modProps.src !== undefined) {
           const rawSrc = modProps.src;
           if (typeof rawSrc !== 'string' || !rawSrc.trim()) {
@@ -3708,14 +3802,19 @@ async function handleToolCallInner(
             if (/^data:/i.test(rawSrc.trim())) {
               const imgErr = validateImageDataUrl(rawSrc.trim());
               if (imgErr) return errorResult(ErrorCodes.INVALID_PARAMS, imgErr, {}, { toolName: 'pinepaper_modify_item' });
-              if (rawSrc.length > 64_000) {
+              const normalized = normalizeImageDataUrl(rawSrc.trim());
+              modSrcWarning = normalized.warning;
+              if (normalized.src.length > 64_000) {
                 const sk = `mod_src_${Date.now().toString(36)}`;
-                modStage = { [sk]: rawSrc.trim() };
+                modStage = { [sk]: normalized.src };
                 modProps.src = `__ppStage:${sk}`;
+              } else {
+                modProps.src = normalized.src;
               }
             } else {
               const resolved = await resolveImageSource(rawSrc);
               if ('error' in resolved) return errorResult(ErrorCodes.INVALID_PARAMS, resolved.error, { src: rawSrc }, { toolName: 'pinepaper_modify_item' });
+              modSrcWarning = resolved.warning;
               if (resolved.src.startsWith('data:') && resolved.src.length > 64_000) {
                 const sk = `mod_src_${Date.now().toString(36)}`;
                 modStage = { [sk]: resolved.src };
@@ -3730,7 +3829,8 @@ async function handleToolCallInner(
         const description = getLocalizedSuccessMessage(i18n, 'itemModified', {
           itemId: input.itemId,
         });
-        return executeOrGenerate(code, description, options, 'pinepaper_modify_item', modStage);
+        const modRes = await executeOrGenerate(code, description, options, 'pinepaper_modify_item', modStage);
+        return modSrcWarning ? appendWarningsToToolResult(modRes, [{ code: 'image_mime_mismatch', message: modSrcWarning }]) : modRes;
       }
 
       case 'pinepaper_delete_item': {
@@ -4199,11 +4299,6 @@ async function handleToolCallInner(
         return lintRes;
       }
 
-      case 'pinepaper_stock_media': {
-        const input = StockMediaInputSchema.parse(args);
-        return handleStockMedia(input);
-      }
-
       case 'pinepaper_media': {
         const input = MediaInputSchema.parse(args);
         // A LARGE data: URL GOES BESIDE THE CODE, for uploads. Bytes inlined
@@ -4427,6 +4522,16 @@ async function handleToolCallInner(
         if (!width || !height || !duration) return refuse(still ? 'width and height are needed.' : 'width, height and duration (seconds) are needed.');
         if (input.draft && still) return refuse('draft is for a film: a picture is one frame, and is made at once.');
         if (input.audio && still) return refuse('audio is for a video output (.mp4, .webm), not a still image or PDF.');
+        if (input.motionBlur && still) return refuse('motionBlur is for a video output (.mp4, .webm, .gif), not a still image or PDF.');
+        const normalizeMotionBlur = (mb: typeof input.motionBlur): { shutter: number; subframes: number } | undefined => {
+          if (mb === undefined || mb === false) return undefined;
+          if (mb === true) return { shutter: 0.5, subframes: DEFAULT_BLUR_COPIES };
+          if (typeof mb === 'number') return mb > 0 ? { shutter: mb, subframes: DEFAULT_BLUR_COPIES } : undefined;
+          const shutter = mb.shutter ?? 0.5;
+          const subframes = mb.subframes ?? DEFAULT_BLUR_COPIES;
+          return shutter > 0 && subframes > 1 ? { shutter, subframes } : undefined;
+        };
+        const motionBlurCfg = input.motionBlur === undefined ? was.motionBlur : normalizeMotionBlur(input.motionBlur);
         const audioCfg = input.audio
           ? (typeof input.audio === 'string' ? { file: input.audio, volume: 1, start: 0, loop: false } : { file: input.audio.file, volume: input.audio.volume ?? 1, start: input.audio.start ?? 0, loop: input.audio.loop ?? false })
           : null;
@@ -4439,6 +4544,8 @@ async function handleToolCallInner(
         }
         // A draft is smaller and has fewer frames. What is kept beside it is the whole film's measure, so the next one can be whole.
         const draft = input.draft ? draftOf(width, height, wholeFps) : null, fps = draft?.fps ?? wholeFps;
+        // Drafts check layout and timing; skip multi-subframe motion blur until the final export.
+        const activeMotionBlur = draft ? undefined : motionBlurCfg;
         // It empties the canvas, so not while a background export is encoding there.
         const busy = getBackgroundExportRegistry().busy();
         if (busy) return studioPageBusyRefusal(busy, toolName, 'This drawing');
@@ -4482,15 +4589,23 @@ async function handleToolCallInner(
             { type: 'set_canvas_size', width: draft?.width ?? width * scale, height: draft?.height ?? height * scale }, { type: 'set_background', backgroundColor: still ? '#ffffff' : '#000000' },
           ] }, options);
           if (canvas.isError) return canvas;
+          let uploadedAudio = false;
+          let uploadedAudioId: string | null = null;
           try {
-            const spec = { width, height, duration, fps, scale, still };
+            const spec = { width, height, duration, fps, scale, still, ...(activeMotionBlur ? { motionBlur: activeMotionBlur } : {}) };
             const made = replyResult(await executeOrGenerate(installDrawingCode(spec), 'Drawing', options, toolName, { [DRAW_STAGE_KEY]: stage }));
             if (made.success !== true) return refuse(String(made.error ?? 'the drawing could not be run'), ErrorCodes.EXECUTION_ERROR);
             if (audioPath && audioCfg) {
               const aud = await handleToolCall('pinepaper_media', { action: 'upload_audio', url: audioPath, volume: audioCfg.volume, timeOffset: audioCfg.start, loop: audioCfg.loop }, options);
               if (aud.isError) return aud;
+              uploadedAudio = true;
+              const audRes = replyResult(aud);
+              const mediaObj = audRes.media as { id?: unknown } | undefined;
+              uploadedAudioId = typeof mediaObj?.id === 'string' ? mediaObj.id
+                : typeof audRes.mediaId === 'string' ? audRes.mediaId
+                : typeof audRes.id === 'string' ? audRes.id : null;
             }
-            const graphics = made.graphics as Graphics | undefined, slow = still ? null : tooSlow(Number(made.msPerFrame) || 0, Math.round(duration * fps), graphics);
+            const graphics = made.graphics as Graphics | undefined, slow = still ? null : tooSlow(Number(made.msPerFrame) || 0, Math.round(duration * fps), graphics, !!activeMotionBlur);
             if (slow) return refuse(slow, ErrorCodes.EXECUTION_ERROR);
             const began = Date.now();
             const filmed = await handleToolCall('pinepaper_agent_export', still ? { platform: 'auto', format: format === 'pdf' ? 'jpg' : format, quality: 'high', time: 0, outputPath: format === 'pdf' ? `${output}.page.jpg` : output } : { format, fps, duration, outputPath: output, contactSheet: true, parallel: 1, ...(format === 'mp4' ? { quantizer: DRAWN_MP4_QUALITY } : {}) }, { ...options, saveToFile: true, noRecord: true });
@@ -4503,7 +4618,16 @@ async function handleToolCallInner(
             if (wrong) return refuse(`The file was written but is not right: ${wrong}. Do not use it.`, ErrorCodes.EXECUTION_ERROR);
             const written = readWords(replyResult(await executeOrGenerate(DRAWING_WORDS_CODE, 'What the drawing wrote', options, toolName).catch(() => errorResult(ErrorCodes.EXECUTION_ERROR, 'no notes'))).words);
             const wordsToCheck = wordFaults(written, { width, height, duration, fps, still });
+            const visualChecks = visualFaults(written, { width, height, duration, fps, still });
             const pacingNotes = pacingFaults(written.holds, { duration, still });
+            const cuts = still ? [] : detectSceneCuts(written.diffs, duration);
+            const reviewPlan = still ? null : buildReviewPlan(duration, fps, cuts, activeMotionBlur ? fastestMoment(written.diffs, cuts) : null);
+            const reviewRes = reviewPlan
+              ? replyResult(await executeOrGenerate(buildDrawingReviewCode(reviewPlan), 'Review frames', options, toolName).catch(() => errorResult(ErrorCodes.EXECUTION_ERROR, 'no review')))
+              : null;
+            const reviewImages = reviewRes && reviewRes.success === true && Array.isArray(reviewRes.images)
+              ? (reviewRes.images as Array<{ label?: string; kind?: string; time?: number; jpeg?: string; width?: number; height?: number }>).filter((im) => typeof im.jpeg === 'string' && im.jpeg.length > 0)
+              : [];
             const sc = { ...(filmed.structuredContent ?? {}) } as Record<string, unknown>;
             // A page is the picture at its true size on paper; the studio's own PDF would be as large as its pixels.
             if (format === 'pdf') {
@@ -4516,7 +4640,7 @@ async function handleToolCallInner(
             // The drawing stays beside its film, so the film can be changed later.
             const kept = typeof sc.filePath === 'string' ? keptPath(sc.filePath) : null;
             const cameFrom = improves !== undefined ? improves : input.from ? basename(input.from).replace(/\.draw\.js$/, '') : null;
-            const keeps = keptText(source, { width, height, duration, fps: wholeFps, ...(brand ? { brand } : {}), ...(cameFrom ? { from: cameFrom } : {}), ...(was.parts ? { parts: was.parts } : {}) });
+            const keeps = keptText(source, { width, height, duration, fps: wholeFps, ...(brand ? { brand } : {}), ...(cameFrom ? { from: cameFrom } : {}), ...(was.parts ? { parts: was.parts } : {}), ...(motionBlurCfg ? { motionBlur: motionBlurCfg } : {}) });
             const replaces = improves !== undefined && kept !== null && typeof sc.filePath === 'string' && await writeFile(previousPath(sc.filePath), drawing.source).then(() => true, () => false);
             const saved = kept !== null && await writeFile(kept, keeps).then(() => true, () => false);
             if (saved && typeof sc.filePath === 'string') {
@@ -4542,7 +4666,7 @@ async function handleToolCallInner(
               longEntry = { count: (longEntry?.count ?? 0) + 1, totalMs: (longEntry?.totalMs ?? 0) + tookMs };
               FULL_LONG_EXPORTS.set(longKey, longEntry);
             }
-            const discipline = renderDisciplineNote({ still, draft: !!draft, duration, tookMs, faults: wordsToCheck.length, fullLongCount: longEntry?.count ?? 0, totalLongMs: longEntry?.totalMs ?? 0 });
+            const discipline = renderDisciplineNote({ still, draft: !!draft, duration, tookMs, faults: wordsToCheck.length + visualChecks.length, fullLongCount: longEntry?.count ?? 0, totalLongMs: longEntry?.totalMs ?? 0 });
             const notes = [
               ...(draft ? [saved ? `A draft to check, not to hand over: half size, ${fps} frames a second. For the whole film call {from:${again}, output:${again}}.` : 'A draft to check, not to hand over. For the whole film send the drawing again without draft.'] : []),
               ...deviceNotes({ graphics, asked: format, got: typeof sc.filePath === 'string' ? formatOf(sc.filePath) ?? undefined : undefined, tookMs }),
@@ -4554,17 +4678,41 @@ async function handleToolCallInner(
               ...(replaces ? [`The drawing before is in ${basename(previousPath(String(sc.filePath)))}.`] : []),
               ...(saved ? [] : ['Its drawing could not be kept beside it, so this film cannot be changed later.']),
             ];
+            const reviewMeta = reviewPlan
+              ? {
+                pass: input.from && !draft ? 'verify' : 'first',
+                cuts,
+                frames: reviewImages.map((im) => ({ label: im.label, kind: im.kind, time: im.time, width: im.width, height: im.height })),
+                check: REVIEW_CHECK_NOTE,
+              }
+              : undefined;
             const reply = {
               success: true, filePath: sc.filePath, width, height, ...(still ? {} : { fps, duration }), renderSeconds, ...(audioPath ? { audio: basename(audioPath) } : {}), ...(sc.sound !== undefined ? { sound: sc.sound } : {}),
+              ...(activeMotionBlur ? { motionBlur: activeMotionBlur } : {}),
               ...(graphics?.asked ? { graphics: { mode: !graphics.ok ? 'none' : graphics.soft ? 'software' : 'gpu', ...(graphics.scaled ? { scaled: true } : {}), msPerFrame: Number(made.msPerFrame) || 0 } } : {}),
               ...(saved ? { drawing: kept, editByHand: `pinepaper-mcp preview ${JSON.stringify(basename(String(sc.filePath)))}` } : {}), ...(changed ? { changed } : {}), ...(brand?.name ? { brand: brand.name } : {}), ...(wordsToCheck.length ? { wordsToCheck } : {}),
+              ...(visualChecks.length ? { visualChecks } : {}),
               ...(wordsShown.length ? { wordsShown } : {}),
               ...(pacingNotes.length ? { pacingNotes } : {}),
+              ...(reviewMeta ? { review: reviewMeta } : {}),
               ...(missing.length ? { fontsNotFound: missing } : {}), ...(notes.length ? { note: notes.join(' ') } : {}),
               ...(draft ? { draft: true, width: draft.width, height: draft.height } : {}),
             };
-            return { content: [{ type: 'text', text: JSON.stringify(reply) }, ...(still && typeof report.jpeg === 'string' ? [{ type: 'image' as const, data: report.jpeg, mimeType: 'image/jpeg' }] : (filmed.content ?? []).filter((c) => c.type === 'image'))], structuredContent: reply };
+            const reviewContent = reviewImages.map((im) => ({ type: 'image' as const, data: im.jpeg!, mimeType: 'image/jpeg' }));
+            return { content: [{ type: 'text', text: JSON.stringify(reply) }, ...(still && typeof report.jpeg === 'string' ? [{ type: 'image' as const, data: report.jpeg, mimeType: 'image/jpeg' }] : [...(filmed.content ?? []).filter((c) => c.type === 'image'), ...reviewContent])], structuredContent: reply };
           } finally {
+            if (uploadedAudio) {
+              if (uploadedAudioId) {
+                await handleToolCall('pinepaper_media', { action: 'remove', id: uploadedAudioId }, options).catch(() => undefined);
+              } else {
+                await executeOrGenerate(
+                  '(function(){ var A = window.PinePaperAgent; if (A && typeof A.listMedia === "function" && typeof A.removeMedia === "function") { A.listMedia().forEach(function(m){ try { A.removeMedia(m.id); } catch(_) {} }); } return { success: true }; })();',
+                  'Remove drawing audio',
+                  options,
+                  toolName,
+                ).catch(() => undefined);
+              }
+            }
             await executeOrGenerate(DRAWING_DONE_CODE, 'Drawing done', options, toolName).catch(() => undefined);
           }
         };
@@ -4612,7 +4760,10 @@ async function handleToolCallInner(
           }
           throw e;
         }
-        return executeOrGenerate(codeGenerator.generateChoreograph(input), `Choreograph: ${input.beats.map((b) => b.verb).join(' → ')}`, options, 'pinepaper_choreograph');
+        const beatsOutOfOrder = input.beats.some((b, idx) => idx > 0 && (+b.at || 0) < (+input.beats[idx - 1].at || 0));
+        const orderedBeats = [...input.beats].sort((a, z) => (+a.at || 0) - (+z.at || 0));
+        const choreoDesc = `Choreograph: ${orderedBeats.map((b) => b.verb).join(' → ')}${beatsOutOfOrder ? ' (sorted by at)' : ''}`;
+        return executeOrGenerate(codeGenerator.generateChoreograph(input), choreoDesc, options, 'pinepaper_choreograph');
       }
 
       case 'pinepaper_relight': {
@@ -6628,6 +6779,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
         }
 
         const stagedPayloads: Record<string, string> = {};
+        const batchAssetWarnings: Array<{ code: string; message: string }> = [];
         const exportDir = getExportDir();
         const resolveBatchAssetInput = async (rawUrl: string): Promise<string> => {
           const t = rawUrl.trim();
@@ -6643,6 +6795,9 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           const resolved = await resolveImageSource(await resolveBatchAssetInput(rawUrl));
           if ('error' in resolved) {
             return { ok: false as const, err: errorResult(ErrorCodes.INVALID_PARAMS, resolved.error, { url: rawUrl, opIndex }, { toolName: 'pinepaper_agent_batch_execute' }) };
+          }
+          if (resolved.warning) {
+            batchAssetWarnings.push({ code: 'image_mime_mismatch', message: `operations[${opIndex}]: ${resolved.warning}` });
           }
           if (resolved.src.startsWith('data:') && resolved.src.length > 64_000) {
             const sk = `${keyTag}_${Date.now().toString(36)}`;
@@ -6698,10 +6853,16 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
                 if (/^data:/i.test(rawSrc.trim())) {
                   const err = validateImageDataUrl(rawSrc.trim());
                   if (err) return errorResult(ErrorCodes.INVALID_PARAMS, err, { opIndex: bi }, { toolName: 'pinepaper_agent_batch_execute' });
-                  if (rawSrc.length > 64_000) {
+                  const normalized = normalizeImageDataUrl(rawSrc.trim());
+                  if (normalized.warning) {
+                    batchAssetWarnings.push({ code: 'image_mime_mismatch', message: `operations[${bi}]: ${normalized.warning}` });
+                  }
+                  if (normalized.src.length > 64_000) {
                     const sk = `batch_mod_src_${bi}_${Date.now().toString(36)}`;
-                    stagedPayloads[sk] = rawSrc.trim();
+                    stagedPayloads[sk] = normalized.src;
                     mp.src = `__ppStage:${sk}`;
+                  } else {
+                    mp.src = normalized.src;
                   }
                 } else {
                   const r = await stageImageUrl(rawSrc, `batch_mod_src_${bi}`, bi);
@@ -7308,6 +7469,10 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               firstContent.text += `\n\nWARNING: ${boundsWarning}`;
             }
           }
+        }
+
+        if (batchAssetWarnings.length > 0) {
+          appendWarningsToToolResult(batchResult, batchAssetWarnings);
         }
 
         return batchResult;
@@ -8160,6 +8325,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               : await enforceBitrateCap(filePath, format, { enforceBitrate: input.enforceBitrate, bitrate: input.bitrate });
             const receipt = await exportFileReceiptOrReason(filePath, exportResult);
             relabelForReencode(exportResult, receipt as Record<string, unknown>, studioEnc?.action === 'reencoded' ? studioEnc : cap);
+            reconcilePlatformFitWithReceipt(exportResult, receipt as Record<string, unknown>, format);
             const deliveredSize = 'bytes' in receipt ? receipt.bytes : fileSize;
             const durFramesConflict = asked && typeof asked === 'object' && 'frames' in asked && (asked as Record<string, unknown>).frames !== undefined && 'duration' in asked && (asked as Record<string, unknown>).duration !== undefined
               ? `both frames (${(asked as Record<string, unknown>).frames}) and duration (${(asked as Record<string, unknown>).duration}) were supplied; frames takes precedence over duration.`
@@ -8290,6 +8456,7 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
               : await enforceBitrateCap(filePath, format, { enforceBitrate: input.enforceBitrate, bitrate: input.bitrate });
             const receipt = await exportFileReceiptOrReason(filePath, exportResult);
             relabelForReencode(exportResult, receipt as Record<string, unknown>, studioEnc?.action === 'reencoded' ? studioEnc : cap);
+            reconcilePlatformFitWithReceipt(exportResult, receipt as Record<string, unknown>, format);
             const fileSize = 'bytes' in receipt ? receipt.bytes : savedSize;
             const exportOccSources = [
               ...(Array.isArray((exportResult as { lintWarnings?: unknown }).lintWarnings)
@@ -8692,10 +8859,13 @@ You can now start creating new items on a clean canvas.${sizeNote}`,
           ...parsed,
           url: staged ? `__ppStage:${stageKey}` : resolved.src,
         });
-        return executeOrGenerate(
+        const importRes = await executeOrGenerate(
           code, 'Imports image', options, 'pinepaper_import_image',
           staged ? { [stageKey!]: resolved.src } : undefined,
         );
+        return resolved.warning
+          ? appendWarningsToToolResult(importRes, [{ code: 'image_mime_mismatch', message: resolved.warning }])
+          : importRes;
       }
 
       // -----------------------------------------------------------------------

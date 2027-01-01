@@ -67,7 +67,9 @@ describe('choreograph: the second call', () => {
     expect(added[0].time).toBe(1);
     expect(added[0].properties).toMatchObject({ x: 500, scaleX: 1 });   // not 350, not ×1.4
     expect(added.some((k: any) => k.time === 0)).toBe(false);
-    expect(r.warnings).toBeUndefined();
+    expect(r.warnings).toEqual([
+      'beats were out of chronological order and were sorted by at (squash@1s → hop@1.5s); keyframes were written in sorted order.',
+    ]);
   });
 
   it('rolls on the drawn radius poseAt measures for a picture', () => {

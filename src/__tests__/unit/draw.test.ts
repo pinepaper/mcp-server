@@ -14,8 +14,8 @@ import { KIT_NAMES, KIT_SOURCE } from '../../draw/kit.js';
 import { DRAWING_DONE_CODE, DRAWING_REPORT_CODE, FRAME_PAGE, SVG_LIMIT_MS, drawingFirstLine, installDrawingCode, workerScript } from '../../draw/sandbox.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 import { handleToolCall } from '../../tools/handlers.js';
-import { deviceNotes, HOSTED_CHOICE, renderDisciplineNote, tooSlow } from '../../draw/limits.js';
-import { pacingFaults, readWords, visibleWords } from '../../draw/words.js';
+import { deviceNotes, DRAWN_MP4_QUALITY, HOSTED_CHOICE, renderDisciplineNote, tooSlow } from '../../draw/limits.js';
+import { pacingFaults, readWords, STILL_SHARE, visibleWords } from '../../draw/words.js';
 import { serverInstructions } from '../../tools/server-instructions.js';
 import { getToolsForToolkit } from '../../tools/toolkits.js';
 import { DrawInputSchema } from '../../types/schemas.js';
@@ -408,7 +408,7 @@ describe('pinepaper_draw', () => {
         const c = (s.options as unknown as { browserController: { executeCode: (code: string) => Promise<unknown> } }).browserController, was = c.executeCode;
         c.executeCode = async (code: string) => { sent.push(code); return code.includes('__ppDrawWaits = null') ? { success: true, result: { success: true, msPerFrame: 1 } } : was(code); };
         await handleToolCall('pinepaper_draw', { width: 640, height: 360, ...(output.endsWith('png') ? {} : { duration: 1 }), code: 'function draw() {}', output }, s.options);
-        expect(sent.some((code) => code.includes('"quantizer":21')), output).toBe(fixed);
+        expect(sent.some((code) => code.includes(`"quantizer":${DRAWN_MP4_QUALITY}`)), output).toBe(fixed);
       }
     });
     it('gives an empty page its size and colour back, also when the drawing fails', async () => {
@@ -585,8 +585,34 @@ describe('what this computer cannot do', () => {
   });
   it('parses static holds cleanly and flags dead mid-film or long ending holds only', () => {
     expect(readWords(JSON.stringify({ words: [], found: [] })).holds).toEqual([]);
-    const parsed = readWords(JSON.stringify({ words: [], found: [], holds: [{ from: 2, to: 5.2, seconds: 3.2 }, { from: 'bad', to: 4, seconds: 2 }] }));
+    const parsed = readWords(JSON.stringify({
+      words: [],
+      found: [],
+      visual: [
+        { t: 0.5, changed: 0.05 },
+        { t: 2.5, changed: 0.001 },
+        { t: 3.5, changed: 0.001 },
+        { t: 5.2, changed: 0.001 },
+        { t: 5.6, changed: 0.05 },
+        { t: 'bad', changed: 0 },
+      ],
+    }));
     expect(parsed.holds).toEqual([{ from: 2, to: 5.2, seconds: 3.2 }]);
+    // Legacy o.holds without visual samples is ignored (permanently dropped).
+    expect(readWords(JSON.stringify({ words: [], found: [], holds: [{ from: 1, to: 5, seconds: 4 }] })).holds).toEqual([]);
+    // Slight motion at or above STILL_SHARE is not a static hold.
+    const slight = readWords(JSON.stringify({
+      words: [],
+      found: [],
+      visual: [
+        { t: 0.5, changed: STILL_SHARE },
+        { t: 2.0, changed: 0.005 },
+        { t: 4.0, changed: STILL_SHARE },
+        { t: 6.0, changed: 0.005 },
+      ],
+    }));
+    expect(slight.holds).toEqual([]);
+    expect(pacingFaults(slight.holds, { duration: 10, still: false })).toEqual([]);
     expect(pacingFaults(parsed.holds, { duration: 10, still: true })).toEqual([]);
     expect(pacingFaults(parsed.holds, { duration: 4, still: false })).toEqual([]);
     // Intentional brief end-card hold (<3.0 s) is allowed.
