@@ -5,7 +5,7 @@ import { PARTS } from '../../draw/parts/index.js';
 import { LOAD_WORDS, resolveLoad } from '../../tools/load-words.js';
 import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
 import { projectFileName } from '../../tools/handlers/export.js';
-import { generateCreateItemCode } from '../../types/code-generator.js';
+import { codeGenerator } from '../../types/code-generator.js';
 import { AgentExportInputSchema, DrawInputSchema } from '../../types/schemas.js';
 
 describe('find', () => {
@@ -42,7 +42,7 @@ describe('find', () => {
 
 describe('an edge named as the anchor and as the pivot', () => {
   it('is held once while the item grows', () => {
-    const make = (properties: object) => generateCreateItemCode('rectangle', { x: 100, y: 300 }, { width: 80, height: 200, ...properties });
+    const make = (properties: object) => codeGenerator.generateCreateItem({ itemType: 'rectangle', position: { x: 100, y: 300 }, properties: { width: 80, height: 200, ...properties } });
     const once = 'item.anchor = undefined; delete item.data.anchor;';
     for (const edge of ['bottom', 'top']) expect(make({ anchor: edge, pivot: edge })).toContain(once);
     for (const p of [{ anchor: 'bottom' }, { pivot: 'bottom' }, { anchor: 'bottom', pivot: 'top' }]) expect(make(p)).not.toContain(once);
