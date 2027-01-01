@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { confineAssetPath } from '../../utils/asset-paths.js';
 import { executeOrGenerate, keptAgain, recordOpenScene, getLocalizedSuccessMessage, getExportDir, errorResult, CUSTOM_RELATION_NAMES, type HandlerOptions } from '../handlers.js';
 import { exportFileLink } from '../../utils/export-dir.js';
+import { confineExportWrite } from '../../utils/contact-sheet.js';
 import { codeGenerator } from '../../types/code-generator.js';
 import { ExportTrainingDataInputSchema, ExportSceneInputSchema, ExportSvgInputSchema, ImportSceneInputSchema, RegisterCustomRelationInputSchema, ErrorCodes } from '../../types/schemas.js';
 import { getBrowserController } from '../../browser/puppeteer-controller.js';
@@ -23,6 +24,16 @@ import { resolveSceneDir, scenePathForReply, saveSceneToStore, loadSceneFromStor
 import type { PinePaperBrowserController } from '../../browser/puppeteer-controller.js';
 import { OPEN_SCENE_CODE } from '../../draw/open-scene.js';
 import { keptNote } from '../kept.js';
+
+/**
+ * The file a project is saved in under the name it was given, or null for none. The ending is always .pinepaper.json, as for a
+ * drawing made editable, so a project named "package" or "data.json" never lands on a file that is something else.
+ */
+export function projectFileName(name: string | undefined): string | null {
+  // eslint-disable-next-line no-control-regex
+  const stem = (name ?? '').trim().replace(/(\.pinepaper)?\.json$/i, '').replace(/[\u0000-\u001f\\/:*?"<>|]+/g, '-').replace(/^[.\s-]+|[.\s-]+$/g, '').slice(0, 100);
+  return stem ? `${stem}.pinepaper.json` : null;
+}
 
 /**
  * The words a refused save by projectId says, by why the person was not able to allow the default folder. Nothing
@@ -244,7 +255,12 @@ export const exportHandlers: Record<string, ExportHandler> = {
     }
 
     const dir = getExportDir();
-    const filePath = join(dir, `pinepaper_project_${Date.now()}.json`);
+    const named = projectFileName(input.name), filePath = join(dir, named ?? `pinepaper_project_${Date.now()}.json`);
+    if (named) {
+      const inside = await confineExportWrite(filePath);
+      if (!inside.ok) return errorResult(ErrorCodes.INVALID_PARAMS, inside.error, { name: input.name }, { toolName: 'pinepaper_export_scene' });
+    }
+    const replaced = named !== null && await stat(filePath).then(() => true, () => false);
     // No "Project saved" without a file that exists and holds the document.
     try {
       await writeStep(filePath, async () => { await mkdir(dir, { recursive: true }); await writeFile(filePath, v.json as string, 'utf-8'); });
@@ -255,7 +271,7 @@ export const exportHandlers: Record<string, ExportHandler> = {
     }
     await recordOpenScene(filePath, 'pinepaper_export_scene', options);
     const result = {
-      success: true, filePath, bytes: Buffer.byteLength(v.json), counts: v.counts,
+      success: true, filePath, ...(replaced ? { replaced: true } : {}), bytes: Buffer.byteLength(v.json), counts: v.counts,
       restore: customNames.length ? `pinepaper_import_scene { path: "${filePath}", registerCustomRelations: true }` : `pinepaper_import_scene { path: "${filePath}" }`,
       ...(customNames.length ? { customRelations: customNames } : {}),
       ...customWarning,

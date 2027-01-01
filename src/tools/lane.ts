@@ -233,7 +233,7 @@ EXAMPLE: {"action":"create","id":"w","kind":"phase_wave","members":{"names":"bar
     inputSchema: {
       type: 'object',
       properties: {
-        format: { type: 'string', enum: ['mp4', 'webm', 'gif', 'png', 'svg', 'pdf', 'sheet'], description: 'Output file format ("sheet" renders a multi-frame contact sheet image).' },
+        format: { type: 'string', enum: ['mp4', 'webm', 'gif', 'apng', 'png', 'svg', 'pdf', 'sheet'], description: 'Output file format ("sheet" renders a multi-frame contact sheet image).' },
         platform: { type: 'string', enum: ['auto', '4k', 'youtube', 'instagram'], description: 'Target platform preset adjusting resolution and defaults (optional).' },
         resolution: { type: 'string', enum: ['720p', '1080p', '1440p', '4k'], description: 'Output resolution preset overriding default canvas dimensions.' },
         scale: { type: 'number', description: 'Resolution multiplier relative to canvas size (e.g. 1 = native, 2 = 2x).' },

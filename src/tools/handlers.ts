@@ -218,7 +218,9 @@ import { ffmpegOnPath } from '../utils/ffmpeg-on-path.js';
 export { probeLines } from './export-file-receipt.js';
 import { enforceBitrateCap, relabelForReencode, bitrateCapFields, bitrateCapLine, bitrateCapNoFile } from './export-bitrate-cap.js';
 import { encodeRawYuv10BitToMp4, isTenBitX265, reencodeWithStudioEncoder, studioEncoderFields, studioEncoderLine } from './export-ffmpeg-encode.js';
-import { partsText, partsUsed } from '../draw/parts/index.js';
+import { partsUsed } from '../draw/parts/index.js';
+import { findText } from '../draw/find.js';
+import { DRAW_FONTS } from '../draw/fonts.js';
 import { buildEditableCode, compareEditableCode, EDITABLE_STAGE_KEY, editableStage, LOOKS_SAME } from '../draw/editable.js';
 import { splitDrawing } from '../draw/split.js';
 import { draftOf, DRAWING_SHOWN_LIMIT, filmsKept, formatOf, gather, isStill, LATEST, newerVersion, paintScale, readDrawing, refreshWorkingCopy, resolveDrawingTarget } from '../draw/draw.js';
@@ -238,7 +240,7 @@ import { copyFile, writeFile, mkdir, appendFile, unlink, readFile, stat, open } 
 import { groupProblems, compactExportLint, compactRepeats, compactReplyLint, newLintOnly } from './lint-reply.js';
 import { confineExportWrite, defaultContactSheetPath, resolveExportSubpath } from '../utils/contact-sheet.js';
 import { cpus } from 'node:os';
-import { basename, dirname, join, extname, resolve, isAbsolute } from 'node:path';
+import { basename, dirname, join, extname, resolve, isAbsolute, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { I18nManager } from '../i18n/index.js';
 import {
@@ -4407,7 +4409,7 @@ async function handleToolCallInner(
 
       case 'pinepaper_draw': {
         const input = DrawInputSchema.parse(args);
-        if (input.find) return { content: [{ type: 'text', text: partsText(input.find) + (input.code || input.file || input.from ? '\nNothing was filmed: send the drawing again without find.' : '') }] };
+        if (input.find) return { content: [{ type: 'text', text: findText(input.find) + (input.code || input.file || input.from ? '\nNothing was filmed: send the drawing again without find.' : '') }] };
         // "latest" is the film made last, unless a film has that name.
         const films = input.from === LATEST ? await filmsKept() : [];
         const refuse = (message: string, code: Parameters<typeof errorResult>[0] = ErrorCodes.VALIDATION_ERROR) => errorResult(code, message, {}, { toolName });
@@ -4517,8 +4519,16 @@ async function handleToolCallInner(
           if (made.source.length > DRAW_SOURCE_LIMIT) return refuse(`The changed drawing would be ${Math.round(made.source.length / 1000)} KB; a drawing may be up to ${DRAW_SOURCE_LIMIT / 1000} KB.`);
           source = made.source; changed = made.counts;
         }
-        const width = input.width ?? was.width, height = input.height ?? was.height, still = isStill(format), duration = input.duration ?? was.duration ?? (still ? 1 : undefined), wholeFps = input.fps ?? was.fps ?? 30;
-        if (!width || !height || !duration) return refuse(still ? 'width and height are needed.' : 'width, height and duration (seconds) are needed.');
+        // One side alone says nothing of the other, so only a drawing with no size at all gets the one the arguments name.
+        const sized = input.width ?? input.height ?? was.width ?? was.height;
+        const width = input.width ?? was.width ?? (sized ? undefined : 1280), height = input.height ?? was.height ?? (sized ? undefined : 720), still = isStill(format), moment = input.time ?? 0;
+        const duration = input.duration ?? was.duration ?? (still ? Math.max(1, moment) : undefined), wholeFps = input.fps ?? was.fps ?? 30;
+        if (!width || !height) return refuse('width and height go together: give both, or neither for 1280 by 720.');
+        if (!duration) return refuse('duration is needed: how many seconds the film lasts. A film takes width, height and duration, as in {width:1280, height:720, duration:6}. For a picture name a .png, .jpg or .pdf in output, without duration.');
+        if (input.time !== undefined && !still) return refuse(`time is the moment a picture shows, and ${JSON.stringify(output)} is a film. For a look at one moment of a film name a picture: {from:"film.mp4", time:${input.time}, output:"look.png"}.`);
+        if (moment > duration) return refuse(`time ${moment} is after the end: the film lasts ${duration} s.`);
+        // A look at one moment of a film is no new version of it, so no drawing is kept beside the picture.
+        const look = input.time !== undefined && !!input.from && !input.change;
         if (input.draft && still) return refuse('draft is for a film: a picture is one frame, and is made at once.');
         if (input.audio && still) return refuse('audio is for a video output (.mp4, .webm), not a still image or PDF.');
         if (input.motionBlur && still) return refuse('motionBlur is for a video output (.mp4, .webm, .gif), not a still image or PDF.');
@@ -4531,16 +4541,21 @@ async function handleToolCallInner(
           return shutter > 0 && subframes > 1 ? { shutter, subframes } : undefined;
         };
         const motionBlurCfg = input.motionBlur === undefined ? was.motionBlur : normalizeMotionBlur(input.motionBlur);
-        const audioCfg = input.audio
-          ? (typeof input.audio === 'string' ? { file: input.audio, volume: 1, start: 0, loop: false } : { file: input.audio.file, volume: input.audio.volume ?? 1, start: input.audio.start ?? 0, loop: input.audio.loop ?? false })
-          : null;
-        let audioPath: string | null = null;
+        // A film made again from another keeps its sound, as it keeps its size: only what is named is different.
+        const asked = typeof input.audio === 'string' ? { file: input.audio } : input.audio;
+        const silent = asked?.file.trim().toLowerCase() === 'none', keepsSound = !asked && !still && format !== 'gif' && !!was.audio;
+        const audioCfg = asked && !silent ? { file: asked.file, volume: asked.volume ?? 1, start: asked.start ?? 0, loop: asked.loop ?? false } : keepsSound ? was.audio! : null;
+        let audioPath: string | null = null, soundGone: string | null = null;
         if (audioCfg) {
           const candidate = isAbsolute(audioCfg.file) ? audioCfg.file : join(getExportDir(), audioCfg.file);
           const confinedAudio = await confineAssetPath(candidate);
-          if ('error' in confinedAudio) return refuse(confinedAudio.error);
-          audioPath = confinedAudio.path;
+          if (!('error' in confinedAudio)) audioPath = confinedAudio.path;
+          else if (keepsSound) soundGone = basename(audioCfg.file);
+          else return refuse(confinedAudio.error);
         }
+        // Kept by its name in the export folder, so the note beside the film says nothing of where that folder is.
+        const inExports = audioCfg ? relative(getExportDir(), isAbsolute(audioCfg.file) ? audioCfg.file : join(getExportDir(), audioCfg.file)) : '';
+        const filmSound = still ? was.audio : audioCfg && (audioPath || soundGone) ? { ...audioCfg, file: inExports.startsWith('..') || isAbsolute(inExports) ? audioCfg.file : inExports } : undefined;
         // A draft is smaller and has fewer frames. What is kept beside it is the whole film's measure, so the next one can be whole.
         const draft = input.draft ? draftOf(width, height, wholeFps) : null, fps = draft?.fps ?? wholeFps;
         // It empties the canvas, so not while a background export is encoding there.
@@ -4589,7 +4604,7 @@ async function handleToolCallInner(
           let uploadedAudio = false;
           let uploadedAudioId: string | null = null;
           try {
-            const spec = { width, height, duration, fps, scale, still, ...(motionBlurCfg ? { motionBlur: motionBlurCfg } : {}) };
+            const spec = { width, height, duration, fps, scale, still, ...(still && moment ? { time: moment } : {}), ...(motionBlurCfg ? { motionBlur: motionBlurCfg } : {}) };
             const made = replyResult(await executeOrGenerate(installDrawingCode(spec), 'Drawing', options, toolName, { [DRAW_STAGE_KEY]: stage }));
             if (made.success !== true) return refuse(String(made.error ?? 'the drawing could not be run'), ErrorCodes.EXECUTION_ERROR);
             if (audioPath && audioCfg) {
@@ -4605,7 +4620,7 @@ async function handleToolCallInner(
             const graphics = made.graphics as Graphics | undefined, slow = still ? null : tooSlow(Number(made.msPerFrame) || 0, Math.round(duration * fps), graphics, !!motionBlurCfg);
             if (slow) return refuse(slow, ErrorCodes.EXECUTION_ERROR);
             const began = Date.now();
-            const filmed = await handleToolCall('pinepaper_agent_export', still ? { platform: 'auto', format: format === 'pdf' ? 'jpg' : format, quality: 'high', time: 0, outputPath: format === 'pdf' ? `${output}.page.jpg` : output } : { format, fps, duration, outputPath: output, contactSheet: true, parallel: 1, ...(format === 'mp4' ? { quantizer: DRAWN_MP4_QUALITY } : {}) }, { ...options, saveToFile: true, noRecord: true });
+            const filmed = await handleToolCall('pinepaper_agent_export', still ? { platform: 'auto', format: format === 'pdf' ? 'jpg' : format, quality: 'high', time: moment, outputPath: format === 'pdf' ? `${output}.page.jpg` : output } : { format, fps, duration, outputPath: output, contactSheet: true, parallel: 1, ...(format === 'mp4' ? { quantizer: DRAWN_MP4_QUALITY } : {}) }, { ...options, saveToFile: true, noRecord: true });
             if (filmed.isError) return filmed;
             // Every frame is accounted for: a file that misses one, or shows one late, is not the film that was drawn.
             const report = replyResult(await executeOrGenerate(still ? DRAWING_LOOK_CODE : DRAWING_REPORT_CODE, 'Drawing report', options, toolName));
@@ -4627,9 +4642,9 @@ async function handleToolCallInner(
             }
             const missing = Array.isArray(made.fontsMissing) ? made.fontsMissing : [];
             // The drawing stays beside its film, so the film can be changed later.
-            const kept = typeof sc.filePath === 'string' ? keptPath(sc.filePath) : null;
+            const kept = typeof sc.filePath === 'string' && !look ? keptPath(sc.filePath) : null;
             const cameFrom = improves !== undefined ? improves : input.from ? basename(input.from).replace(/\.draw\.js$/, '') : null;
-            const keeps = keptText(source, { width, height, duration, fps: wholeFps, ...(brand ? { brand } : {}), ...(cameFrom ? { from: cameFrom } : {}), ...(was.parts ? { parts: was.parts } : {}), ...(motionBlurCfg ? { motionBlur: motionBlurCfg } : {}) });
+            const keeps = keptText(source, { width, height, duration, fps: wholeFps, ...(brand ? { brand } : {}), ...(cameFrom ? { from: cameFrom } : {}), ...(was.parts ? { parts: was.parts } : {}), ...(motionBlurCfg ? { motionBlur: motionBlurCfg } : {}), ...(filmSound ? { audio: filmSound } : {}) });
             const replaces = improves !== undefined && kept !== null && typeof sc.filePath === 'string' && await writeFile(previousPath(sc.filePath), drawing.source).then(() => true, () => false);
             const saved = kept !== null && await writeFile(kept, keeps).then(() => true, () => false);
             if (saved && typeof sc.filePath === 'string') {
@@ -4638,7 +4653,7 @@ async function handleToolCallInner(
               if (older) OLDER_WANTED.add(`${older}\n${basename(sc.filePath)}`);
             }
             const refreshed = saved && !!input.from && await refreshWorkingCopy(drawing.source, keeps);
-            if (typeof sc.filePath === 'string' && !draft) await recordDesign({
+            if (typeof sc.filePath === 'string' && !draft && !look) await recordDesign({
               file: sc.filePath, madeWith: toolName, width, height, ...(still ? {} : { duration }), ...(brand?.name ? { brand: brand.name } : {}),
               // A word seen for a moment is one being typed, not what the film says.
               texts: written.words.filter((w) => still || w.to - w.from >= .25).map((w) => ({ text: w.text, font: w.font, size: w.size, color: w.color, ...(still ? {} : { from: w.from, to: w.to }) })),
@@ -4661,14 +4676,16 @@ async function handleToolCallInner(
               ...deviceNotes({ graphics, asked: format, got: typeof sc.filePath === 'string' ? formatOf(sc.filePath) ?? undefined : undefined, tookMs }),
               ...(discipline ? [discipline] : []),
               ...(pacingNotes.length ? [pacingNotes[0]!] : []),
-              ...(missing.length ? ['Text in these fonts was drawn in a plain fallback.'] : []),
+              ...(missing.length ? [`Text in ${missing.length > 1 ? 'these fonts' : 'this font'} was drawn in a plain fallback. A drawing has: ${Object.keys(DRAW_FONTS).join(', ')}.`] : []),
               ...(was.width && was.height && (was.width !== width || was.height !== height) ? [`Drawn for ${was.width}x${was.height}: check the sheet for empty or cut-off sides.`] : []),
+              ...(keepsSound && audioPath ? [`It has the sound it had before, ${basename(audioPath)}: audio:"none" leaves it out.`] : []),
+              ...(soundGone ? [`This film is silent: its sound ${JSON.stringify(soundGone)} is no longer in the export folder. Send audio again to give it one.`] : []),
               ...(refreshed ? ['scene.js now holds this drawing.'] : []),
               ...(replaces ? [`The drawing before is in ${basename(previousPath(String(sc.filePath)))}.`] : []),
-              ...(saved ? [] : ['Its drawing could not be kept beside it, so this film cannot be changed later.']),
+              ...(saved || look ? [] : ['Its drawing could not be kept beside it, so this film cannot be changed later.']),
             ];
             const reply = {
-              success: true, filePath: sc.filePath, width, height, ...(still ? {} : { fps, duration }), renderSeconds, ...(audioPath ? { audio: basename(audioPath) } : {}), ...(sc.sound !== undefined ? { sound: sc.sound } : {}),
+              success: true, filePath: sc.filePath, width, height, ...(still ? (input.time === undefined ? {} : { time: moment }) : { fps, duration }), renderSeconds, ...(audioPath ? { audio: basename(audioPath) } : {}), ...(sc.sound !== undefined ? { sound: sc.sound } : {}),
               ...(motionBlurCfg ? { motionBlur: motionBlurCfg } : {}),
               ...(graphics?.asked ? { graphics: { mode: !graphics.ok ? 'none' : graphics.soft ? 'software' : 'gpu', ...(graphics.scaled ? { scaled: true } : {}), msPerFrame: Number(made.msPerFrame) || 0 } } : {}),
               ...(saved ? { drawing: kept, editByHand: `pinepaper-mcp preview ${JSON.stringify(basename(String(sc.filePath)))}` } : {}), ...(changed ? { changed } : {}), ...(brand?.name ? { brand: brand.name } : {}), ...(wordsToCheck.length ? { wordsToCheck } : {}),

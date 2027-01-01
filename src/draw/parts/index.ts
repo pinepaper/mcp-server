@@ -777,10 +777,15 @@ export function findParts(ask: string): Part[] {
   const score = (p: Part) => { const name = p.name.toLowerCase(), text = p.words.split(' '); return terms.reduce((n, t) => n + (name === t || (t.length > 3 && name.includes(t)) ? 3 : 0) + (text.some((w) => w === t || w.replace(/(ing|s)$/, '') === t) ? 1 : 0), 0); };
   return PARTS.map((p) => ({ p, n: score(p) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n).map((x) => x.p);
 }
-/** The lookup's reply: how to call each one that fits, or every name with what it makes. */
-export function partsText(ask: string): string {
-  const found = findParts(ask).slice(0, 4), names = found.map((p) => p.name);
-  if (!found.length) return `Nothing fits ${JSON.stringify(ask.slice(0, 80))}: draw it yourself. There are: ${PARTS.map((p) => `${p.name} (${p.makes})`).join('; ')}. {find:"name"} shows how to call one.`;
+/** How to call these. */
+export function callText(found: readonly Part[]): string {
+  const names = found.map((p) => p.name);
   return `${found.map((p) => `${p.name}: ${p.makes}.\n ${p.call}\n ${p.example}`).join('\n')}\nCall ${names.length > 1 ? 'them' : 'it'} in the drawing like line() or say(): already there, nothing to load. The look is yours to draw.`
     + (names.includes('surface') && !names.includes('studioLight') ? '\nIn a 3D shader() use studioLight for this: {find:"studioLight"}.' : '');
+}
+/** The lookup's reply: how to call each one that fits, or every name with what it makes. */
+export function partsText(ask: string): string {
+  const found = findParts(ask).slice(0, 4);
+  if (!found.length) return `Nothing fits ${JSON.stringify(ask.slice(0, 80))}: draw it yourself. There are: ${PARTS.map((p) => `${p.name} (${p.makes})`).join('; ')}. {find:"name"} shows how to call one.`;
+  return callText(found);
 }

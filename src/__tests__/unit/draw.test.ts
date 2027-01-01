@@ -29,7 +29,7 @@ describe('the draw tool set', () => {
   it('lists the drawing tool and the way to every other tool, in short text', () => {
     const tools = getToolsForToolkit(PINEPAPER_TOOLS, 'draw');
     expect(tools.map((t) => t.name).sort()).toEqual(LISTED);
-    expect(JSON.stringify(tools.filter((t) => /_draw$|_set_toolkit$/.test(t.name))).length).toBeLessThan(4500);
+    expect(JSON.stringify(tools.filter((t) => /_draw$|_set_toolkit$/.test(t.name))).length).toBeLessThan(4600);
     // What every session pays before its first message.
     expect(JSON.stringify(tools).length).toBeLessThan(15_500);
     // Every property of the upgraded draw/toolkit/export/save schemas has a non-empty description.

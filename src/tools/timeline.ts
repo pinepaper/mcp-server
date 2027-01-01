@@ -1033,6 +1033,10 @@ const __ppResolve = function (it, kfs) {
           let pv = v.pivot;
           if (an === 'bottom' || an === 'top') pv = 0;
           else if (pv === 'anchor') pv = /^bottom/.test(an) ? 1 : /^top/.test(an) ? -1 : 0;
+          // An item created with its own pivot on an edge is placed and scaled by that edge already, so only the rest of
+          // the way to the edge asked for is added: none at all when they are the same one.
+          const own = String((it.data && it.data.pivot) || '');
+          if (pv) pv -= /^bottom/.test(own) ? 1 : /^top/.test(own) ? -1 : 0;
           if (pv) {
             const s0 = __ppRest(it, 'scaleY');
             const s = typeof v.s === 'number' ? v.s : s0 + (v.sAdd || 0);
