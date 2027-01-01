@@ -12,7 +12,7 @@ import { createServer } from '../../index.js';
 import { drawInstructions } from '../../draw/instructions.js';
 import { KIT_NAMES, KIT_SOURCE } from '../../draw/kit.js';
 import { DRAWING_DONE_CODE, DRAWING_REPORT_CODE, FRAME_PAGE, SVG_LIMIT_MS, drawingFirstLine, installDrawingCode, workerScript } from '../../draw/sandbox.js';
-import { PINEPAPER_TOOLS } from '../../tools/definitions.js';
+import { PINEPAPER_TOOLS, asLoaded, getToolsForVerbosity } from '../../tools/definitions.js';
 import { handleToolCall } from '../../tools/handlers.js';
 import { deviceNotes, DRAWN_MP4_QUALITY, HOSTED_CHOICE, renderDisciplineNote, tooSlow } from '../../draw/limits.js';
 import { pacingFaults, readWords, STILL_SHARE, visibleWords } from '../../draw/words.js';
@@ -118,16 +118,27 @@ describe('starting on the draw tool set', () => {
     expect(await s.set({ load: ['pinepaper_draw'] })).not.toContain(drawInstructions());
   });
 
-  it('brings the scene tools along when a group is loaded, each listed once', async () => {
+  it('brings a few scene tools along when a group is loaded, each listed once, and keeps one way of working', async () => {
     const s = await connect({ browserMode: true, executionMode: 'puppeteer' });
     const said = await s.set({ load: ['map'] });
-    expect(said).toContain(serverInstructions('minimal', ['map']));
-    // It has just loaded something: text that says never to would contradict the call it answers.
-    expect(said).toContain('You loaded map');
-    expect(said).not.toMatch(/NEVER load/);
+    expect(said).toContain('Everything you were told about drawing still holds');
+    // The client was told how to draw at the start. A second way of working would contradict it.
+    expect(said).not.toMatch(/NEVER load|python3|HTML\/CSS/);
     const names = await s.names();
-    for (const n of ['pinepaper_draw', 'pinepaper_map', 'pinepaper_agent_batch_execute', 'pinepaper_agent_export']) expect(names).toContain(n);
+    for (const n of ['pinepaper_draw', 'pinepaper_map', 'pinepaper_agent_batch_execute', 'pinepaper_agent_export', 'pinepaper_browser_screenshot']) expect(names).toContain(n);
+    for (const n of ['pinepaper_export_store', 'pinepaper_agent_start_job', 'pinepaper_browser_connect', 'pinepaper_set_canvas_size']) expect(names).not.toContain(n);
     expect(new Set(names).size).toBe(names.length);
+    expect(names.length).toBeLessThan(18);
+    // A tool of the spare ones still comes when it is asked for, and sound says where its file goes.
+    await s.set({ load: ['browser'] });
+    expect(await s.names()).toContain('pinepaper_browser_connect');
+    expect(await s.set({ load: ['sound'] })).toContain('takes that file as audio');
+  });
+  it('tells the arguments of a loaded tool in whole phrases', () => {
+    const maps = getToolsForToolkit(getToolsForVerbosity('compact'), 'draw', ['map']).filter((t) => t.name.startsWith('pinepaper_map'));
+    const cut = (tools: unknown) => JSON.stringify(tools).split('…"').length - 1;
+    expect(cut(maps)).toBeGreaterThan(5);
+    expect(cut(maps.map(asLoaded))).toBeLessThan(2);
   });
 });
 

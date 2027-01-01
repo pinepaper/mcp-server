@@ -42,9 +42,9 @@ import {
   getSkillBundle,
 } from './skills/catalog.js';
 
-import { PINEPAPER_TOOLS, getToolsForVerbosity } from './tools/definitions.js';
+import { PINEPAPER_TOOLS, asLoaded, getToolsForVerbosity } from './tools/definitions.js';
 import { DRAW_GUIDE, GUIDES, readGuide } from './guides/index.js';
-import { serverInstructions } from './tools/server-instructions.js';
+import { besideDrawing, serverInstructions } from './tools/server-instructions.js';
 import type { ToolVerbosity } from './tools/definitions.js';
 import {
   getToolsForToolkit,
@@ -170,7 +170,8 @@ export async function createServer(options: ServerOptions = {}): Promise<Server>
   let switched = false;
   const getEffectiveTools = () => {
     const all = getToolsForVerbosity(effectiveVerbosity);
-    const listed = getToolsForToolkit(all, effectiveToolkit, [...loaded]);
+    const own = new Set(loaded.size ? getToolsForToolkit(all, effectiveToolkit).map((t) => t.name) : []);
+    const listed = getToolsForToolkit(all, effectiveToolkit, [...loaded]).map((t) => (loaded.size && effectiveVerbosity === 'compact' && !own.has(t.name) ? asLoaded(t) : t));
     if (!switched || listed.some((t) => t.name === 'pinepaper_set_toolkit')) return listed;
     return [...listed, ...all.filter((t) => t.name === 'pinepaper_set_toolkit')];
   };
@@ -425,8 +426,10 @@ export async function createServer(options: ServerOptions = {}): Promise<Server>
               + (already.length ? `\nAlready listed: ${already.join(', ')}` : '')
               + (keyed.length ? `\nNot listed without a PinePaper Cloud key (PINEPAPER_API_KEY, paid): ${keyed.join(', ')}` : '')
               + asked.notes.map((n) => `\n${n}`).join('')
-              // The client read the drawing set's instructions at the start. These tools have their own, and now is when they are needed.
-              + (drawingOnly && (effectiveToolkit !== 'draw' || loaded.size) ? `\n\n${serverInstructions(effectiveToolkit === 'draw' ? 'minimal' : effectiveToolkit, [...loaded])}` : '')
+              // The client read the drawing set's instructions at the start. Another set brings its own; tools loaded beside the
+              // drawing ones only say how the two go together, so there are never two ways of working to choose between.
+              + (drawingOnly && effectiveToolkit !== 'draw' ? `\n\n${serverInstructions(effectiveToolkit, [...loaded])}` : '')
+              + (effectiveToolkit === 'draw' && added.length ? `\n\n${besideDrawing(added)}` : '')
               // Drawing has a way of working and helpers of its own, which the other sets' instructions do not tell.
               + (!drawingOnly && effectiveToolkit !== 'draw' && added.includes('pinepaper_draw') ? `\n\nHOW TO DRAW WITH pinepaper_draw:\n${readGuide(DRAW_GUIDE.uri)}` : ''),
           }],
