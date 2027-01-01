@@ -44,11 +44,11 @@ export const DRAW_SCHEMAS: Readonly<Record<(typeof DRAW_TOOL_NAMES)[number], Rec
       output: { type: 'string', description: 'Output filename inside the export folder; extension selects format (.mp4 default, .webm, .gif, .png, .jpg, .pdf). Overwrites if the filename already exists.' },
       from: { type: 'string', description: 'Existing rendered filename or "latest" to inspect (alone), patch (with change), or convert to editable items (with editable:true).' },
       change: { type: 'object', additionalProperties: { type: 'string' }, description: 'Used with from: map of exact text, color hex, or unique code snippet -> replacement string applied in one pass before re-rendering.' },
-      find: { type: 'string', description: 'Helper name or keyword to look up without rendering.' },
+      find: { type: 'string', description: 'Helper name or keyword (maze, wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish, surface, studioLight) without rendering.' },
       editable: { type: 'boolean', description: 'Used with from on a still image or PDF (not video): converts the picture into editable scene items and saves a project file beside it.' },
       draft: { type: 'boolean', description: 'Quick try at half size, 15 fps at most; then {from, output} with that name films it whole.' },
-      audio: { type: ['string', 'object'], description: 'Audio file (or {file, volume, start, loop}) under export folder; only when sound/music/SFX is requested.' },
-      motionBlur: { type: ['boolean', 'number', 'object'], description: 'Blur fast moves on final video only (skipped in drafts; adaptive 12 subframes default): true, shutter 0..1, or {shutter, subframes}.' },
+      audio: { type: ['string', 'object'], description: 'Sound for a film: a file (or {file, volume, start, loop}) under the export folder.' },
+      motionBlur: { type: ['boolean', 'number', 'object'], description: 'Blur fast moves in a film: true, shutter 0..1, or {shutter, subframes}.' },
     },
   },
   pinepaper_set_toolkit: {
@@ -80,7 +80,7 @@ function drawingPath(): string {
 export function drawInstructions(): string {
   return `Write canvas code; PinePaper makes the film, picture or PDF. No HTML or Python.
 A vague wish ("something for my bakery")? Do not ask: make a film, picture or page and say what you assumed; leave an unknown name or number blank to fill.
-Ready made: maze, wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish, surface, studioLight.
+Ready made: maze, wordSearch, tracing, walker, along, textOn, titleBlock, snowfall, backdrop, acting, shade, callout, camera, filmFinish.
 To keep it editable: pinepaper_agent_batch_execute. To change a film: pinepaper_draw {from:"latest"} first.
 1. Write ${drawingPath()}, the whole film at once, or send it as code.
  Constants, then function draw(ctx, t, {width, height, duration}) paints the WHOLE frame at t seconds, a pure function of t. ctx is Canvas 2D. Math.random only at top level (seeded).
@@ -92,7 +92,7 @@ Given, do not define (pts = [[x,y],..]; soft = curve through points):
  line(pts,w,color,soft) poly(pts,fill,soft,edge,edgeW) disc(x,y,r,fill,edge,edgeW) oval(x,y,rx,ry,fill,rot,edge,edgeW) box(x,y,w,h,r,fill,edge,edgeW)
  glow(x,y,r,"r,g,b",alpha) grad(x0,y0,x1,y1,c1,c2,..)=fill at(x,y,rot,scale|[sx,sy],()=>{..draw round 0,0..})
  say(text,x,y,size,color,{font,weight,italic,scale,rot,alpha,edge,edgeWidth,drop:true,dropColor,glow,align,space:px,lead:1}) x,y=middle; \\n=new line; shrinks to fit
-3D, glass, liquid, smoke, when asked: const fx = shader(\`void mainImage(out vec4 c, in vec2 p) {..}\`) at top level (GLSL ES 3.0, iTime, iResolution, your uniforms; 1 sample/pixel, no inner AA loop). Studio light/wood/metal/leather: shader(studioLight({sdf:"map"})+...) ({find:"studioLight"}). In draw: fx(t, {name:value}, x=0,y=0,w=width,h=height) paints it; false = no 3D here: draw a flat version.
+3D, glass, liquid, smoke, when asked: const fx = shader(\`void mainImage(out vec4 c, in vec2 p) {..}\`) at top level (GLSL ES 3.0, iTime, iResolution, your uniforms; 1 sample/pixel, no inner AA loop). In draw: fx(t, {name:value}, x=0,y=0,w=width,h=height) paints it; false = no 3D here: draw a flat version.
  Words ON a solid: const label = art(w, h, (ctx) => {..any 2D..}) at top level, fx(t, {label}), uniform sampler2D label (0,0 = bottom left; .a = where painted), looked up in solid's own coords.
  Product: brand across two thirds of front, facing camera last 1.5 s; 75% height. Few colours; near black/white backdrop, soft pool of light, big soft boxes reflected, thin bright rims, bevelled edges. Shoe/tool: true side outline, width along length, rounded ends. Glass: colourless, thick walls, heavy base, bright edges; liquid glows inside, flat top below shoulder. Metal: bright-to-dark bands. Filmic curve.
 Picture, coloring sheet: output .png or .pdf, no duration. Letter 816x1056, A4 794x1123, white, 40 px margins. Coloring sheet: black outlines 5 px (3 px older kids) round closed white areas, only pupils black; one large subject, outline title.

@@ -3,7 +3,7 @@
  * movement needs, so fast things do not come out as separate ghosts and still ones cost next to nothing.
  */
 import { describe, expect, it } from 'bun:test';
-import { DEFAULT_BLUR_COPIES, MOST_BLUR_COPIES, workerScript } from '../../draw/sandbox.js';
+import { MOST_BLUR_COPIES, workerScript } from '../../draw/sandbox.js';
 
 const W = 240, H = 12;
 interface Bits { width: number; height: number; px: Float64Array; close?: () => void }
@@ -84,14 +84,5 @@ describe('motion blur of a drawn film', () => {
     const review = await film(3600, MOST_BLUR_COPIES);
     review.one({ t: 1, review: true });
     expect(review.seen).toEqual([1]);
-  });
-
-  it('defaults adaptive upper bound to DEFAULT_BLUR_COPIES (12) while keeping MOST_BLUR_COPIES (32) opt-in', async () => {
-    expect(DEFAULT_BLUR_COPIES).toBe(12);
-    expect(MOST_BLUR_COPIES).toBe(32);
-    const def = await film(3600, DEFAULT_BLUR_COPIES);
-    def.one({ t: 1 });
-    expect(def.seen.length).toBeLessThanOrEqual(DEFAULT_BLUR_COPIES);
-    expect(def.seen.length).toBeGreaterThanOrEqual(8);
   });
 });

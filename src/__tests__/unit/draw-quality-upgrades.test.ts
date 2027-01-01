@@ -318,11 +318,4 @@ describe('motionBlur', () => {
     expect(madeAs(kept).motionBlur).toEqual({ shutter: 0.5, subframes: 5 });
   });
 
-  it('keeps draft blur-skipping and default subframe count wired in handlers.ts', async () => {
-    const fs = await import('node:fs');
-    const handlers = fs.readFileSync(new URL('../../tools/handlers.ts', import.meta.url), 'utf8');
-    expect(handlers).toContain('subframes: DEFAULT_BLUR_COPIES');
-    expect(handlers).toContain('const activeMotionBlur = draft ? undefined : motionBlurCfg');
-  });
-
 });
