@@ -8687,6 +8687,7 @@ from with editable: true turns a picture or page into a scene of named items, op
       properties: {
         width: { type: 'integer' }, height: { type: 'integer' }, duration: { type: 'number', description: 'seconds' },
         fps: { type: 'integer', description: 'default 30' },
+        time: { type: 'number', description: 'the second a picture shows, default 0; with from, a look at one moment of a film' },
         find: { type: 'string', description: 'words for a function a drawing can call; films nothing' },
         file: { type: 'string' }, code: { type: 'string', description: 'the drawing itself, instead of file' },
         output: { type: 'string' },

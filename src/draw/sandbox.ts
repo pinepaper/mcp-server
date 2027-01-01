@@ -193,7 +193,7 @@ export const drawingFirstLine = (script: string): number => Number(/^const FIRST
 /** The frame's page: a policy that allows no request, and one line that starts the worker and hands it its port. */
 export const FRAME_PAGE = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:"><script>onmessage=function(e){if(e.source!==parent)return;onmessage=null;var w=new Worker(URL.createObjectURL(new Blob([e.data],{type:'text/javascript'})));w.onerror=function(x){parent.postMessage({ppDraw:x.message||'worker error',line:x.lineno||0},'*')};w.postMessage(e.ports[0],[e.ports[0]])}</script>`;
 
-export interface DrawSpec { width: number; height: number; duration: number; fps: number; scale: number; still?: boolean; /** Listen to what is painted, for editable.ts. */ record?: boolean; motionBlur?: { shutter: number; subframes: number } }
+export interface DrawSpec { width: number; height: number; duration: number; fps: number; scale: number; still?: boolean; /** The moment a still shows, when not its first. */ time?: number; /** Listen to what is painted, for editable.ts. */ record?: boolean; motionBlur?: { shutter: number; subframes: number } }
 
 /** The least length of an SVG picture's long side once it is pixels. */
 const SVG_LONG_SIDE = 2048;
@@ -201,7 +201,7 @@ const SVG_LONG_SIDE = 2048;
 export const DRAW_STAGE_KEY = 'ppDraw';
 
 /**
- * Page code: starts the sealed worker, draws thirteen moments to find what fails, and shows the film through a render hook. The
+ * Page code: starts the sealed worker, draws thirteen moments of a film, or a picture's one, to find what fails, and shows the film through a render hook. The
  * engine waits on `awaitKeyedFilters` before it takes any frame, of a video or a still; the frame is fetched there.
  */
 export function installDrawingCode(spec: DrawSpec): string {
@@ -227,7 +227,7 @@ export function installDrawingCode(spec: DrawSpec): string {
     ask(m, limit, transfer) {
       if (dead) return Promise.resolve({ ok: false, error: dead });
       return new Promise((done) => {
-        const id = ++seq, timer = setTimeout(() => film.end('it took over ' + limit / 1000 + ' s' + (m.t === undefined ? ' to start' : ' to draw one frame') + ', so it was stopped'), limit);
+        const id = ++seq, timer = setTimeout(() => film.end('it took over ' + limit / 1000 + ' s' + (m.t === undefined ? ' to start' : ' to draw one frame') + ', so it was stopped. ' + (m.t === undefined ? 'What stands outside draw() runs first, and has that long: make it lighter or smaller.' : 'Work that is the same in every frame goes outside draw(): paint it once with const back = art(w, h, (ctx) => {..}) and put it down with ctx.drawImage(back, 0, 0).')), limit);
         waiting.set(id, (r) => { clearTimeout(timer); waiting.delete(id); done(r); });
         ch.port1.postMessage({ ...m, id }, transfer || []);
       });
@@ -297,14 +297,16 @@ export function installDrawingCode(spec: DrawSpec): string {
   window.removeEventListener('message', broken);
   if (!loaded.ok) { film.close(); return { success: false, error: loaded.error }; }
   let drawn = 0;
-  for (let i = 0; i <= 12; i++) {
+  // A picture is tried at its own moment, the only one it has.
+  const tries = spec.still ? 0 : 12, when = (t) => spec.still && !spec.time ? '' : ' at t=' + t.toFixed(2) + ' s';
+  for (let i = 0; i <= tries; i++) {
     // The first is left out of the time: it also compiles shaders and warms the fonts up.
-    if (i === 1) drawn = performance.now();
-    const t = Math.min(spec.duration - 1 / spec.fps, spec.duration * i / 12), r = await film.ask({ do: 'frame', t }, ${FRAME_LIMIT_MS});
-    if (!r.ok) { film.close(); return { success: false, error: 'draw() failed at t=' + t.toFixed(2) + ' s: ' + r.error }; }
+    if (i === 1 || !tries) drawn = performance.now();
+    const t = spec.still ? spec.time || 0 : Math.min(spec.duration - 1 / spec.fps, spec.duration * i / 12), r = await film.ask({ do: 'frame', t }, ${FRAME_LIMIT_MS});
+    if (!r.ok) { film.close(); return { success: false, error: 'draw() failed' + when(t) + ': ' + r.error }; }
     r.bitmap.close();
   }
-  drawn = (performance.now() - drawn) / 12;
+  drawn = (performance.now() - drawn) / (tries || 1);
   const faces = await film.ask({ do: 'fonts' }, 5000);
   if (!window.__ppDrawWaits) {
     const was = app.awaitKeyedFilters;
@@ -314,7 +316,7 @@ export function installDrawingCode(spec: DrawSpec): string {
     window.__ppDrawWaits = () => { if (app.awaitKeyedFilters === waits) app.awaitKeyedFilters = was; window.__ppDrawWaits = null; };
   }
   app.unregisterRenderHook(${jsLiteral(DRAW_HOOK_ID)});
-  await film.go(0);
+  await film.go(spec.time || 0);
   const hook = app.registerRenderHook({ id: ${jsLiteral(DRAW_HOOK_ID)}, layer: 'above', source: '(ctx, t) => { const d = window.__ppDrawing; if (!d) throw new Error("this drawing is not loaded: call pinepaper_draw again"); d.paint(ctx, t); }' });
   if (!hook || hook.ok === false) { film.close(); return { success: false, error: (hook && hook.error) || 'the drawing could not be shown' }; }
   return { success: true, fontsMissing: faces.missing || [], msPerFrame: Math.round(drawn * 10) / 10, graphics: faces.graphics };

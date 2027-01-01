@@ -175,6 +175,12 @@ describe('a cue is one call, not two', () => {
  */
 describe('sequence places a whole bed in one call', () => {
   const seq = (cues: unknown[]): string => gen({ action: 'sequence', cues } as never);
+  it('takes the instrument and the loudness beside the time, and names what it does not read', () => {
+    const code = seq([{ t: 0, instrument: 'hat', gain: 0.1 }, { t: 1, preset: 'piano', note: 'C4', volume: 0.5 }, { t: 2, spec: { instrument: 'kick', gain: 1 }, gain: 0.2 }, { t: 3, preset: 'piano', note: 'C4', reverb: 1 }]);
+    const cues = JSON.parse(/const cues = (\[.*\]);/.exec(code)![1]!) as Array<{ spec: Record<string, unknown>; ignored?: string[] }>;
+    expect(cues.map((c) => c.spec)).toEqual([{ instrument: 'hat', gain: 0.1 }, { instrument: 'piano', note: 'C4', gain: 0.5 }, { instrument: 'kick', gain: 1 }, { instrument: 'piano', note: 'C4' }]);
+    expect(cues.map((c) => c.ignored)).toEqual([undefined, undefined, undefined, ['reverb']]);
+  });
 
   it('loops the cues in the page instead of one call each', () => {
     const code = seq([{ t: 0, spec: { partials: [{ h: 1, amp: 1 }] } }, { t: 1.5, preset: 'kick' }]);

@@ -298,6 +298,23 @@ describe('3D edge smoothing, studio surface helper, and category guides', () => 
 
       expect(calls).toContain('upload_audio');
       expect(calls.some((c) => c === 'remove:aud_1' || c === 'remove:list')).toBe(true);
+
+      // The film made from one with sound has it too, until it is told not to or the file is gone.
+      const again = async (more: object) => {
+        calls.length = 0;
+        writeFileSync(join(tmp, 'a.mp4'), 'x');
+        writeFileSync(join(tmp, 'a.mp4.draw.js'), keptText('function draw(ctx, t) { box(0, 0, 10, 10, 0, "#fff"); }', { width: 640, height: 360, duration: 1, fps: 30, audio: { file: 'bed.wav', volume: .5, start: 0, loop: false } }));
+        await handleToolCall('pinepaper_draw', { from: 'a.mp4', change: { '#fff': '#eee' }, output: 'b.mp4', ...more }, { executionMode: 'browser', executeInBrowser: true, browserController: mockController as never });
+      };
+      await again({});
+      expect(calls).toContain('upload_audio');
+      await again({ audio: 'none' });
+      expect(calls).not.toContain('upload_audio');
+      await again({ output: 'b.png' });
+      expect(calls).not.toContain('upload_audio');
+      rmSync(join(tmp, 'bed.wav'));
+      await again({});
+      expect(calls).not.toContain('upload_audio');
     } finally {
       if (prevDir === undefined) delete process.env.PINEPAPER_EXPORT_DIR;
       else process.env.PINEPAPER_EXPORT_DIR = prevDir;

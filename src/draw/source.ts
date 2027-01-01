@@ -195,7 +195,8 @@ export function picturesNamed(source: string): string[] {
 }
 
 /** How a kept drawing was filmed. Its first line says so, as a comment, so the file is still a plain drawing. */
-export interface Made { width: number; height: number; duration: number; fps: number; brand?: Brand; /** The film this one was changed from. */ from?: string; /** What a person moved, resized, turned, hid or named (split.ts), by part. */ parts?: Record<string, PartChange>; /** Optional shutter motion blur config for drawn videos. */ motionBlur?: { shutter: number; subframes: number } }
+export interface Made { width: number; height: number; duration: number; fps: number; brand?: Brand; /** The film this one was changed from. */ from?: string; /** What a person moved, resized, turned, hid or named (split.ts), by part. */ parts?: Record<string, PartChange>; /** Optional shutter motion blur config for drawn videos. */ motionBlur?: { shutter: number; subframes: number }; /** The sound file the film was given, so the film made from it has it too. */ audio?: FilmSound }
+export interface FilmSound { file: string; volume: number; start: number; loop: boolean }
 
 /** The brand a drawing sees as `brand`: every role is there, filled from the ones the kit names. */
 export interface Brand { name: string; colors: { primary: string; secondary: string; accent: string; background: string; text: string }; fonts: { heading: string; body: string }; logo?: string; motion?: string; radius?: number }
@@ -264,7 +265,9 @@ export function madeAs(source: string): Partial<Made> {
     const rawMb = isObj(o.motionBlur) && typeof o.motionBlur.shutter === 'number' && typeof o.motionBlur.subframes === 'number' && Number.isFinite(o.motionBlur.shutter) && Number.isFinite(o.motionBlur.subframes)
       ? { shutter: o.motionBlur.shutter, subframes: Math.round(o.motionBlur.subframes) }
       : undefined;
-    return { ...Object.fromEntries((['width', 'height', 'duration', 'fps'] as const).filter((k) => Number.isFinite(o[k])).map((k) => [k, o[k]])), ...(brand ? { brand } : {}), ...(typeof o.from === 'string' ? { from: o.from } : {}), ...(parts ? { parts } : {}), ...(rawMb ? { motionBlur: rawMb } : {}) };
+    const a = isObj(o.audio) && typeof o.audio.file === 'string' && o.audio.file ? o.audio : null, num = (v: unknown, or: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : or);
+    const audio: FilmSound | undefined = a ? { file: a.file as string, volume: Math.min(1, num(a.volume, 1)), start: num(a.start, 0), loop: a.loop === true } : undefined;
+    return { ...Object.fromEntries((['width', 'height', 'duration', 'fps'] as const).filter((k) => Number.isFinite(o[k])).map((k) => [k, o[k]])), ...(brand ? { brand } : {}), ...(typeof o.from === 'string' ? { from: o.from } : {}), ...(parts ? { parts } : {}), ...(rawMb ? { motionBlur: rawMb } : {}), ...(audio ? { audio } : {}) };
   } catch { return {}; }
 }
 /** The file a film's drawing is kept in, beside the film. */

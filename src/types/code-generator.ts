@@ -2086,6 +2086,10 @@ if (item && item.data && typeof app.modifyItem === 'function') {
   }
   const wrapWidth = textWrap?.width;
   if (wrapWidth !== undefined && !textFit) code += emitTextWrap('item', wrapWidth, anchorHold(properties.anchor ?? properties.origin), textWrap?.wrapOpts);
+  // An edge named twice, as the anchor and as the pivot, is held once: by the pivot, which a turn needs too. The engine holds a
+  // plain top or bottom anchor itself while the item grows, and with a pivot on the same edge it grew past the line.
+  const heldBy = anchorHold(properties.anchor ?? properties.origin);
+  if (heldBy && heldBy === anchorHold(properties.pivot)) code += `\nif (item && item.data && item.data.pivot && /^(top|bottom)$/.test(item.data.anchor || '')) { item.anchor = undefined; delete item.data.anchor; }`;
 
   // After opacity, so the "on" level of the lifetime is the item's own.
   // A numeric `lifetime` is the studio's alias of ttl on create (
@@ -23942,7 +23946,14 @@ ${guard('createSound')}
         // Each cue is reported individually. A bed where three cues failed and
         // 109 worked is not a failure, and it is not a success either — the
         // caller needs to know WHICH, so placed/failed come back by index.
-        const cues = (input.cues ?? []) as Array<Record<string, unknown>>;
+        // A note is given its instrument and its loudness beside its time, where people write them; both belong in the spec.
+        const CUE_KEYS = new Set(['t', 'spec', 'preset', 'instrument', 'note', 'duration', 'visual', 'gain', 'volume']);
+        const cues = ((input.cues ?? []) as Array<Record<string, unknown>>).map((c) => {
+          const { instrument, gain, volume, ...rest } = c, own = (rest.spec ?? {}) as Record<string, unknown>, loud = own.gain === undefined ? gain ?? volume : undefined;
+          const preset = rest.preset ?? instrument, spec = rest.spec ? own : preset !== undefined ? { instrument: preset, ...(rest.note !== undefined ? { note: rest.note } : {}) } : null;
+          const ignored = Object.keys(c).filter((k) => !CUE_KEYS.has(k));
+          return { ...Object.fromEntries(Object.entries(rest).filter(([k]) => CUE_KEYS.has(k))), ...(spec ? { spec: { ...spec, ...(loud === undefined ? {} : { gain: loud }) } } : {}), ...(ignored.length ? { ignored } : {}) };
+        });
         return `
 // Sound: a whole sequence of cues, created and placed in one pass
 (function() {
@@ -23955,9 +23966,9 @@ ${guard('createSound')}
   for (let i = 0; i < cues.length; i++) {
     const c = cues[i];
     try {
-      // The engine reads spec.instrument and never preset, so a preset cue
-      // would play a plain sine.
-      const spec = c.spec || (c.preset ? { instrument: c.preset, note: c.note } : null);
+      if (c.ignored) unread.push({ index: i, t: c.t, warning: 'not read on a cue: ' + c.ignored.join(', ') + '. Loudness is gain; the rest of a sound goes in spec.' });
+      // The engine reads spec.instrument and never preset, so the two were made one above.
+      const spec = c.spec || null;
       if (!spec) { failed.push({ index: i, t: c.t, error: 'neither spec nor preset' }); continue; }
       const heard = __check(spec);
       if (heard.error) { failed.push({ index: i, t: c.t, error: heard.error }); continue; }

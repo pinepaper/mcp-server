@@ -3363,7 +3363,7 @@ export const AgentExportInputSchema = z.object({
               ? 'Ad bundles export at the canvas size; use pinepaper_set_canvas_size instead.'
               : fmt === 'srt' || fmt === 'vtt' || fmt === 'scc'
                 ? 'Caption exports are text-only and have no pixel dimensions.'
-                : 'For a static raster export, set the platform or use pinepaper_set_canvas_size instead.';
+                : 'For a larger picture leave scale out and pass resolution: "4k" (or "1440p", "1080p", "720p"): it keeps the shape of the canvas. pinepaper_set_canvas_size changes the canvas itself.';
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['scale'],
@@ -5091,7 +5091,7 @@ export const PlaceOnSurfaceInputSchema = z.object({
 export const ExportSceneInputSchema = z.object({
   allowStaleBuild: allowStaleBuildField,
   full: z.boolean().optional().describe('Save a RESTORABLE project document to a file (keyframes, relations, rigging, scene chains), not the summary. Restore it with pinepaper_import_scene.'),
-  name: z.string().optional().describe('full: a name recorded in the document.'),
+  name: z.string().optional().describe('full: the file\'s name, without a path, also recorded in the document. Saving again under it replaces that file.'),
   projectId: z.string().optional().describe('Save into the persistent project store (PINEPAPER_SCENE_DIR, default ~/.pinepaper/scenes) under this key so later sessions can restore by projectId. Implies full: true. 1-96 characters of A-Z a-z 0-9 . _ - (not starting or ending with . or -); any other id is refused, not rewritten. With PINEPAPER_SCENE_DIR unset, the first save asks the person to allow the default folder; without a Yes nothing is written.'),
   description: z.string().optional().describe('Optional note saved alongside projectId in the persistent scene store.'),
   listProjects: z.boolean().optional().describe('List saved projectIds in PINEPAPER_SCENE_DIR without touching the browser canvas.'),
@@ -5649,6 +5649,8 @@ export const DrawInputSchema = z.object({
   height: z.number().int().min(16).max(3840).optional(),
   duration: z.number().min(0.5).max(120).optional(),
   fps: z.number().int().min(1).max(60).optional(),
+  /** The moment a picture shows, in seconds: a still of a drawing that moves, or a look at one moment of a film. */
+  time: z.number().min(0).max(120).optional(),
   output: z.string().min(1).optional(),
   /** With from: the picture as an editable scene, each part an item with a name, each word real text. */
   editable: z.boolean().optional(),
@@ -6413,10 +6415,13 @@ export const SoundInputSchema = z.object({
     t: z.number().min(0).describe('When this cue sounds, in seconds.'),
     spec: z.record(z.string(), z.unknown()).optional().describe('The synthesis spec, as create takes it.'),
     preset: z.string().optional().describe("A named instrument, percussion or sfx instead of a spec — whatever the list_* actions report."),
+    instrument: z.string().optional().describe('The same as preset.'),
     note: z.string().optional().describe("Pitch for a preset instrument, e.g. 'A4'."),
+    gain: z.number().min(0).optional().describe('How loud this cue is: 1 is as made, 0.5 is half. spec.gain wins.'),
+    volume: z.number().min(0).optional().describe('The same as gain.'),
     duration: z.number().positive().optional().describe('Seconds this cue lasts.'),
     visual: z.union([z.record(z.string(), z.unknown()), z.literal(false)]).optional().describe('Per-cue waveform drawing options, as create takes them. false = no drawing options: the chip is editor-only and never drawn in an export.'),
-  })).optional().describe('sequence: every cue in one call. Each is created and placed at its own t, so a music bed is ONE call rather than one per cue.'),
+  }).passthrough()).optional().describe('sequence: every cue in one call. Each is created and placed at its own t, so a music bed is ONE call rather than one per cue.'),
   visual: z.union([z.literal(false), z.object({
     width: z.number().optional().describe('Waveform path width in canvas units (default 220).'),
     height: z.number().optional().describe('Waveform path height in canvas units (default 64).'),
